@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { streamSSE } from "hono/streaming";
 import {
+  AIImageRequestSchema,
   AIRequestPayloadSchema,
   FeedbackCommentSchema,
   ProjectRecordSchema,
@@ -11,12 +12,13 @@ import {
   type ProjectRecord,
   type RevisionRecord,
 } from "@webmorph/shared-schema";
-import { validateAIEditPlanSecurity } from "@webmorph/security-engine";
-import { extractJsonPlanFromText, tryDeterministicLocalPlan } from "@webmorph/ai-engine";
+import { fenceUntrustedContent, salvageAIEditPlan } from "@webmorph/security-engine";
+import { buildModelContextJson, extractJsonPlanFromText } from "@webmorph/ai-engine";
 import type { CollectedAIContext } from "@webmorph/context-engine";
 import { createId } from "@webmorph/utils";
 import {
   DEFAULT_GEMINI_MODEL,
+  generateImage,
   getConfiguredProviders,
   invokeAIProvider,
   resolveGeminiModelChain,
@@ -246,7 +248,7 @@ export function createApiApp(options: ApiAppOptions = {}): Hono {
     c.json({
       ok: true,
       service: "brightants-ai-api",
-      version: "0.1.0",
+      version: "0.3.0",
       health: "/health",
     }),
   );
@@ -264,7 +266,7 @@ export function createApiApp(options: ApiAppOptions = {}): Hono {
     return c.json({
       ok: true,
       service: "brightants-ai-api",
-      version: "0.1.0",
+      version: "0.3.0",
       runtime: isVercel ? "vercel-serverless" : "node",
       databaseMode,
       cloudSyncEnabled: dbStatus.configured && dbStatus.tablesReady,
@@ -296,6 +298,20 @@ export function createApiApp(options: ApiAppOptions = {}): Hono {
     }),
   );
 
+  app.post("/api/ai/image", async (c) => {
+    const parsed = AIImageRequestSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Describe the image in 1 to 2000 characters." }, 400);
+    try {
+      return c.json(await generateImage(parsed.data, AbortSignal.timeout(aiTimeoutMs)));
+    } catch (err) {
+      const timedOut = err instanceof Error && err.name === "TimeoutError";
+      return c.json(
+        { error: timedOut ? "Image generation timed out. Try again." : err instanceof Error ? err.message : "Image generation failed" },
+        502,
+      );
+    }
+  });
+
   app.post("/api/ai/generate", async (c) => {
     const start = Date.now();
     const body = await c.req.json().catch(() => null);
@@ -310,35 +326,7 @@ export function createApiApp(options: ApiAppOptions = {}): Hono {
     const req = parsed.data;
     const context = req.context as unknown as CollectedAIContext;
 
-    // 1. Local deterministic fast-path saves cost & latency
-    const deterministicPlan = tryDeterministicLocalPlan(req.prompt, context);
-    if (deterministicPlan) {
-      const sec = validateAIEditPlanSecurity(deterministicPlan);
-      void supabase.logAiUsage({
-        id: createId("use"),
-        provider: "local-deterministic",
-        model: "built-in",
-        durationMs: Date.now() - start,
-        status: sec.valid ? "ok" : "blocked",
-        createdAt: Date.now(),
-      });
-
-      if (!sec.valid || !sec.plan) {
-        return c.json({ error: `Security check failed: ${sec.errors.join("; ")}` }, 422);
-      }
-      if (req.stream) {
-        c.header("Cache-Control", "no-cache, no-transform");
-        c.header("X-Accel-Buffering", "no");
-        return streamSSE(c, async (stream) => {
-          await stream.writeSSE({ data: JSON.stringify({ delta: sec.plan!.summary }) });
-          await stream.writeSSE({ data: JSON.stringify({ plan: sec.plan }) });
-          await stream.writeSSE({ data: "[DONE]" });
-        });
-      }
-      return c.json({ plan: sec.plan, source: "deterministic" });
-    }
-
-    // 2. Remote AI provider invocation with client-abort propagation & Vercel timeout guard
+    // Remote AI provider invocation with client-abort propagation & Vercel timeout guard
     const controller = new AbortController();
     const onClientAbort = () => controller.abort(new Error("Client cancelled request"));
     if (c.req.raw.signal.aborted) {
@@ -361,13 +349,14 @@ export function createApiApp(options: ApiAppOptions = {}): Hono {
       const { rawText, resolvedModel } = await invokeAIProvider({
         modelConfig: req.modelConfig,
         prompt: req.prompt,
-        contextJson: JSON.stringify(req.context).slice(0, 20_000),
+        contextJson: fenceUntrustedContent("PAGE_CONTEXT", buildModelContextJson(context, 48_000)),
+        attachments: req.attachments,
         conversationHistory: req.conversationHistory,
         signal: controller.signal,
       });
 
       const parsedJson = extractJsonPlanFromText(rawText);
-      const sec = validateAIEditPlanSecurity(parsedJson);
+      const sec = salvageAIEditPlan(parsedJson);
       void supabase.logAiUsage({
         id: createId("use"),
         provider: req.modelConfig.provider,

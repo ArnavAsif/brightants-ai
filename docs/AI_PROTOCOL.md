@@ -12,7 +12,9 @@ BrightAnts AI separates core editing from AI providers via `apps/api`:
 | OpenAI-Compatible | `OPENAI_COMPAT_BASE_URL` | Yes | Capability-checked | Optional | Optional |
 | Local Ollama | `OLLAMA_BASE_URL` | Yes | JSON mode | Optional | No |
 
-Deterministic local commands (font size, colors, spacing, icons, sticky headers, animations, sections, responsive rules, English & Bangla) execute locally with zero token cost and continue working in **Local-Only Privacy Mode**.
+Every request goes to the configured AI provider, because keyword matching cannot understand design intent. The deterministic local solver (font size, colors, spacing, icons, sticky headers, animations, sections, responsive rules, English & Bangla) is used only in **Local-Only Privacy Mode** or when the gateway is unreachable.
+
+The model receives an outline of the elements in scope, each with a `ref` it can target directly, plus the design tokens. Invalid or unsafe operations are dropped one by one and reported as warnings; the rest of the plan is still applied. When **Send screenshot to AI** is on, a JPEG of the visible tab is attached for vision-capable providers.
 
 ## Structured Operation Schema (`v1.0.0`)
 

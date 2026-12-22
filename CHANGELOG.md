@@ -2,6 +2,25 @@
 
 All notable changes to BrightAnts AI are documented in this file.
 
+## [0.3.0] - 2026-12-22
+
+- New colorful design in light and dark, with cards, colored icons and Style/Layout/Content/Advanced tabs
+- Close button on the panel; the toolbar icon also opens and closes a docked panel
+- New Animate tab, hide and lock buttons, step values with arrow keys, edit all sides at once
+
+## [0.2.1] - 2026-12-22
+
+- AI suggestions in the English panel are all in English
+
+## [0.2.0] - 2026-12-22
+
+- AI edits are more polished, stack on each other and undo cleanly
+- Redesigned panel with icon menu, new colors and light/dark themes
+- Change images by upload, URL or AI generation
+- Panel can sit in the side panel, a separate window, or docked left, right, top or bottom
+- Device preview really resizes the page
+- Panel shows the running version
+
 ## [0.1.0] - 2026-12-21
 
 ### Added

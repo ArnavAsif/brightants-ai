@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: "primary" | "secondary" | "ghost" | "danger";
@@ -14,16 +14,16 @@ export function WmButton({
 }: ButtonProps): React.JSX.Element {
   const variantClasses: Record<NonNullable<ButtonProps["variant"]>, string> = {
     primary:
-      "bg-blue-600 text-white hover:bg-blue-700 border-transparent shadow-xs disabled:opacity-50",
+      "bg-blue-600 bg-linear-135 from-blue-600 to-indigo-600 text-white hover:from-blue-700 hover:to-indigo-700 border-transparent disabled:opacity-50",
     secondary:
-      "bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50",
+      "bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-50",
     ghost:
       "bg-transparent text-zinc-700 dark:text-zinc-300 border-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40",
     danger:
-      "bg-red-600 text-white hover:bg-red-700 border-transparent disabled:opacity-50",
+      "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/30 hover:bg-red-500/20 disabled:opacity-50",
   };
   const sizeClasses: Record<NonNullable<ButtonProps["size"]>, string> = {
-    xs: "px-2 py-1 text-[11px] rounded",
+    xs: "h-8 px-3 text-xs rounded-[10px]",
     sm: "px-2.5 py-1.5 text-xs rounded-md",
     md: "px-3.5 py-2 text-sm rounded-md",
   };
@@ -31,7 +31,7 @@ export function WmButton({
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center gap-1.5 font-medium border transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 cursor-pointer ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 font-semibold border transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 cursor-pointer ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
       {...rest}
     />
   );
@@ -57,45 +57,10 @@ export function WmBadge({
   };
   return (
     <span
-      className={`inline-flex items-center px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide rounded border ${tones[tone]} ${className}`}
+      className={`inline-flex items-center px-1.5 py-0.5 text-[10px] font-semibold rounded-md border ${tones[tone]} ${className}`}
     >
       {children}
     </span>
-  );
-}
-
-export interface CollapsibleSectionProps {
-  title: string;
-  defaultOpen?: boolean;
-  rightSlot?: React.ReactNode;
-  children: React.ReactNode;
-}
-
-export function WmCollapsibleSection({
-  title,
-  defaultOpen = true,
-  rightSlot,
-  children,
-}: CollapsibleSectionProps): React.JSX.Element {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <section className="border-b border-zinc-200 dark:border-zinc-800">
-      <div className="flex items-center justify-between px-3 py-2">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-          className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-blue-500 cursor-pointer"
-        >
-          <span aria-hidden="true" className="text-[10px]">
-            {open ? "▾" : "▸"}
-          </span>
-          <span>{title}</span>
-        </button>
-        {rightSlot}
-      </div>
-      {open && <div className="px-3 pb-3 space-y-2">{children}</div>}
-    </section>
   );
 }
 

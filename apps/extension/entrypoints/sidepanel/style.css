@@ -2,10 +2,223 @@
 @source "../../../../packages/ui/src";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Blue-tinted neutrals; every zinc-* and blue-* class picks these up */
+@theme {
+  --font-sans: "Segoe UI Variable Text", "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Nirmala UI", sans-serif;
+  --color-zinc-50: #f6f8fd;
+  --color-zinc-100: #edf1f9;
+  --color-zinc-200: #dde4f1;
+  --color-zinc-300: #c6cfe1;
+  --color-zinc-400: #9da8c0;
+  --color-zinc-500: #5f6a84;
+  --color-zinc-600: #475169;
+  --color-zinc-700: #35405a;
+  --color-zinc-800: #232c42;
+  --color-zinc-900: #151c2e;
+  --color-zinc-950: #0c1120;
+  --color-blue-300: #a5c6ff;
+  --color-blue-400: #78aaff;
+  --color-blue-500: #3d80fb;
+  --color-blue-600: #1a62ec;
+  --color-blue-700: #154fc4;
+  --color-blue-950: #13264f;
+}
+
+@utility wm-focus {
+  @apply cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500;
+}
+
 @layer base {
+  :root {
+    --card: #ffffff;
+    --line: #dfe6f3;
+    --canvas:
+      radial-gradient(80% 45% at 100% 0%, #d5e4ff 0%, transparent 70%),
+      radial-gradient(90% 40% at 0% 100%, #dfd9ff 0%, transparent 70%), #f1f5fd;
+    --lift: 0 1px 2px rgb(24 45 100 / 0.05), 0 8px 18px -12px rgb(24 45 100 / 0.22);
+    --brand: linear-gradient(135deg, #0a6cf0, #3b4fe6);
+    --brand-violet: linear-gradient(110deg, #0a6cf0, #7c3aed);
+    --tone: #1a62ec;
+  }
+  .dark {
+    color-scheme: dark;
+    --card: #161e31;
+    --line: #28334d;
+    --canvas:
+      radial-gradient(80% 45% at 100% 0%, #1b2f5e 0%, transparent 70%),
+      radial-gradient(90% 40% at 0% 100%, #2a2055 0%, transparent 70%), #0c1120;
+    --lift: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 18px -12px rgb(0 0 0 / 0.6);
+  }
   body {
     margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
     font-size: 12px;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, currentColor 20%, transparent) transparent;
+  }
+}
+
+@layer components {
+  /* A tone colours the icon, border and wash of whatever it is put on */
+  .tone-blue { --tone: #1a62ec; }
+  .tone-violet { --tone: #7c3aed; }
+  .tone-green { --tone: #0b9150; }
+  .tone-orange { --tone: #dd6500; }
+  .tone-pink { --tone: #db2777; }
+  .tone-cyan { --tone: #0784ad; }
+  .tone-red { --tone: #dc2626; }
+  .tone-slate { --tone: #566179; }
+  .dark .tone-blue { --tone: #7fb0ff; }
+  .dark .tone-violet { --tone: #b998ff; }
+  .dark .tone-green { --tone: #4fdc97; }
+  .dark .tone-orange { --tone: #ffb169; }
+  .dark .tone-pink { --tone: #ff8ac0; }
+  .dark .tone-cyan { --tone: #60d4f2; }
+  .dark .tone-red { --tone: #ff9191; }
+  .dark .tone-slate { --tone: #aab5cc; }
+
+  .wm-app {
+    background: var(--canvas);
+  }
+  .wm-card {
+    border: 1px solid color-mix(in srgb, var(--tone) 14%, var(--line));
+    border-radius: 14px;
+    background: linear-gradient(115deg, var(--card) 35%, color-mix(in srgb, var(--tone) 11%, var(--card)));
+    box-shadow: var(--lift);
+  }
+  .wm-chip {
+    @apply grid h-7 w-7 shrink-0 place-items-center rounded-[9px];
+    background: color-mix(in srgb, var(--tone) 14%, var(--card));
+    color: var(--tone);
+  }
+  .wm-iconbtn {
+    @apply wm-focus grid h-7 w-7 shrink-0 place-items-center rounded-full text-zinc-700 transition-colors
+      hover:text-blue-600 disabled:cursor-default disabled:opacity-40 disabled:hover:text-zinc-700
+      dark:text-zinc-200 dark:hover:text-blue-300 dark:disabled:hover:text-zinc-200;
+    background: var(--card);
+    box-shadow: 0 0 0 1px var(--line), var(--lift);
+  }
+  .wm-action {
+    @apply wm-focus grid h-7 w-7 shrink-0 place-items-center rounded-lg text-zinc-600 transition-colors
+      hover:bg-blue-600/10 hover:text-blue-700 dark:text-zinc-300 dark:hover:bg-blue-400/15 dark:hover:text-blue-300;
+  }
+
+  /* Segmented control */
+  .wm-seg {
+    @apply flex gap-0.5 rounded-xl p-[3px];
+    background: var(--card);
+    box-shadow: 0 0 0 1px var(--line), var(--lift);
+  }
+  .wm-seg > button {
+    @apply wm-focus flex h-7 flex-auto items-center justify-center gap-1.5 rounded-[9px] px-1.5 text-[11.5px] font-semibold
+      text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900
+      dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white;
+  }
+  .wm-seg > button[aria-pressed="true"],
+  .wm-seg > button[aria-selected="true"] {
+    @apply text-white;
+    background: var(--seg, var(--brand));
+  }
+
+  .wm-railbtn {
+    @apply wm-focus flex shrink-0 flex-col items-center gap-1 rounded-xl py-2 text-[10.5px] font-medium leading-none
+      text-zinc-700 transition-colors dark:text-zinc-300;
+  }
+  .wm-railbtn > svg {
+    color: var(--tone);
+  }
+  .wm-railbtn:hover {
+    background: color-mix(in srgb, var(--tone) 11%, transparent);
+  }
+  .wm-railbtn[aria-current="page"] {
+    @apply text-white;
+    background: var(--brand);
+    box-shadow: 0 6px 14px -6px rgb(26 98 236 / 0.6);
+  }
+  .wm-railbtn[aria-current="page"] > svg {
+    color: #ffffff;
+  }
+
+  .wm-input {
+    @apply h-8 w-full min-w-0 rounded-[10px] border px-2.5 text-xs text-zinc-900 outline-none transition-colors
+      placeholder:text-zinc-500 hover:border-zinc-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/25
+      dark:text-zinc-100 dark:placeholder:text-zinc-400 dark:hover:border-zinc-600 dark:focus:border-blue-500;
+    border-color: var(--line);
+    background-color: var(--card);
+  }
+  .dark .wm-input {
+    background-color: #0f1627;
+  }
+  textarea.wm-input {
+    @apply h-auto resize-y py-2 leading-relaxed;
+  }
+  select.wm-input {
+    @apply cursor-pointer appearance-none truncate pr-7;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%237482a0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 8px center;
+    background-repeat: no-repeat;
+  }
+  .wm-switch {
+    @apply wm-focus relative h-[18px] w-8 shrink-0 appearance-none rounded-full bg-zinc-300 transition-colors
+      checked:bg-blue-600 dark:bg-zinc-600 dark:checked:bg-blue-500;
+  }
+  .wm-switch::before {
+    content: "";
+    @apply absolute left-0.5 top-0.5 h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform;
+  }
+  .wm-switch:checked::before {
+    transform: translateX(14px);
+  }
+
+  .wm-heading {
+    @apply text-[13px] font-semibold text-zinc-900 dark:text-zinc-50;
+  }
+  .wm-label {
+    @apply block truncate text-[11px] font-medium text-zinc-600 dark:text-zinc-300;
+  }
+  .wm-muted {
+    @apply text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400;
+  }
+  .wm-tiles {
+    @apply grid gap-1.5;
+    grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+  }
+  .wm-tile {
+    @apply wm-focus flex min-h-[62px] flex-col items-center justify-center gap-1.5 rounded-xl border px-0.5 py-2 text-center
+      text-[10.5px] font-medium leading-tight text-zinc-700 transition-colors dark:text-zinc-200;
+    border-color: var(--line);
+    background: var(--card);
+  }
+  .wm-tile > svg {
+    color: var(--tone);
+  }
+  .wm-tile:hover {
+    border-color: color-mix(in srgb, var(--tone) 45%, var(--line));
+    background: color-mix(in srgb, var(--tone) 9%, var(--card));
+  }
+
+  .wm-rail {
+    scrollbar-width: none;
+  }
+  /* One column in a narrow panel, several when docked along the top or bottom */
+  .wm-columns {
+    columns: 280px;
+    column-gap: 10px;
+  }
+  .wm-columns > * {
+    break-inside: avoid;
+    margin-bottom: 10px;
+  }
+}
+
+/* Short docks: the rail keeps its icons and drops the captions */
+@media (max-height: 460px) {
+  .wm-railbtn {
+    padding-block: 4px;
+  }
+  .wm-railbtn > span,
+  .wm-waves {
+    display: none;
   }
 }

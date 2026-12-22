@@ -1,6 +1,6 @@
 # BrightAnts AI — Implementation Status
 
-- **Current Version**: `0.1.0` (verified development release candidate; bump to `1.0.0` after connecting production AI provider / database keys and completing manual Chrome Web Store review)
+- **Current Version**: `0.3.0` (verified development release candidate; bump to `1.0.0` after connecting production AI provider / database keys and completing manual Chrome Web Store review)
 - **Last Verified**: `2026-12-21`
 
 | Phase | Feature Area | Status | Implementation Files | Test Coverage | Validation Results | Known Limitations | Remaining Work |

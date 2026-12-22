@@ -15,7 +15,9 @@
 | `sidePanel` | Host the docked visual inspector, AI assistant, revisions, and export UI without altering the webpage layout. |
 | `storage` | Persist user preferences (theme, language, privacy toggles) and recover MV3 service worker state. |
 | `scripting` | Inject the isolated content script on user-initiated activation when recovering suspended tabs. |
+| `debugger` | Device preview only: sets the tab's viewport width while a device is selected, and detaches when the preview or panel closes. |
 | Optional host permissions (`http://*/*`, `https://*/*`) | Requested only when the user enables persistent auto-restore across refreshes on specific sites. |
+| Optional `<all_urls>` | Requested only when the user turns on "Send screenshot to AI"; Chrome requires it for capturing the visible tab. |
 
 ## Privacy Policy Summary
 

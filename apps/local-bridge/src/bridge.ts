@@ -127,7 +127,7 @@ export function createLocalBridgeApp(options: LocalBridgeOptions = {}) {
     c.json({
       ok: true,
       service: "webmorph-local-bridge",
-      version: "0.1.0",
+      version: "0.3.0",
       projectCount: projects.size,
       connectedTabs: connectedTabs.size,
     }),

@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vitest";
 import { PatchEngine } from "@webmorph/patch-engine";
 import { ContextEngine } from "@webmorph/context-engine";
 import { DesignSystemEngine } from "@webmorph/design-system-engine";
@@ -201,7 +201,20 @@ describe("Integration Workflows", () => {
       expect.arrayContaining(["openai", "anthropic", "gemini", "openai-compatible", "ollama"]),
     );
 
-    // SSE AI generation using deterministic fast-path
+    // SSE AI generation through a mocked provider
+    vi.stubEnv("OPENAI_API_KEY", "test-key-placeholder");
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json({
+        choices: [
+          {
+            message: {
+              content:
+                '{"summary":"Add pricing","operations":[{"type":"insertSection","target":"selected-section","sectionType":"pricing"}]}',
+            },
+          },
+        ],
+      }),
+    );
     const aiRes = await app.request("/api/ai/generate", {
       method: "POST",
       headers: {
@@ -223,6 +236,8 @@ describe("Integration Workflows", () => {
     });
     expect(aiRes.status).toBe(200);
     const sseBody = await aiRes.text();
+    fetchSpy.mockRestore();
+    vi.unstubAllEnvs();
     expect(sseBody).toContain("insertSection");
     expect(sseBody).toContain("[DONE]");
   });

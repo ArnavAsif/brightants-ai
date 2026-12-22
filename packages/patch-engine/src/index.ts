@@ -324,11 +324,10 @@ export class PatchEngine {
       });
     };
 
-    if (tx.status === "committed") {
+    if (tx.status === "committed" || (tx.status === "partial-failure" && appliedHandles.length > 0)) {
       if (options.previewOnly) {
-        if (this.previewState) {
-          this.previewState.undo();
-        }
+        // A follow-up builds on what is on screen, so keep the earlier preview (still undoable)
+        this.commitPreview();
         this.previewState = { transaction: tx, undo: undoAll, redo: redoAll };
       } else {
         this.history.push({ transaction: tx, undo: undoAll, redo: redoAll });
@@ -421,6 +420,7 @@ export class PatchEngine {
         this.reconciler.registerBinding({
           operationId,
           fingerprint,
+          keys: ["#text"],
           verifyIntact: (targetEl) => (targetEl.textContent ?? "").includes(op.text),
           reapply: apply,
         });
@@ -448,14 +448,16 @@ export class PatchEngine {
         this.reconciler.registerBinding({
           operationId,
           fingerprint,
-          verifyIntact: (targetEl) => {
+          keys: Object.keys(res.applied),
+          verifyIntact: (targetEl, keys) => {
             if (!(targetEl instanceof HTMLElement || targetEl instanceof SVGElement)) return true;
-            return Object.entries(res.applied).every(
-              ([k, v]) => targetEl.style.getPropertyValue(k).trim() === v.trim(),
+            return keys.every(
+              (k) => targetEl.style.getPropertyValue(k).trim() === res.applied[k]!.trim(),
             );
           },
-          reapply: (targetEl) => {
-            this.styleEngine.applyStyles(targetEl, res.applied, { important: op.important });
+          reapply: (targetEl, keys) => {
+            const owned = Object.fromEntries(keys.map((k) => [k, res.applied[k]!]));
+            this.styleEngine.applyStyles(targetEl, owned, { important: op.important });
           },
         });
 
@@ -686,15 +688,47 @@ export class PatchEngine {
 
       case "replaceImage": {
         const img = el.tagName.toLowerCase() === "img" ? (el as HTMLImageElement) : el.querySelector("img");
-        if (!img) return { ok: false, error: "Target is not an <img> and contains no nested <img>" };
+        if (!img) {
+          if (!(el instanceof HTMLElement)) return { ok: false, error: "Target cannot show an image" };
+          const hadImage = /url\(/.test(this.doc.defaultView?.getComputedStyle(el).backgroundImage ?? "");
+          const prevStyle = el.getAttribute("style");
+          const applyBg = () => {
+            el.style.setProperty("background-image", `url("${op.src}")`, "important");
+            if (op.objectFit || !hadImage) {
+              el.style.backgroundSize = op.objectFit === "contain" ? "contain" : "cover";
+              el.style.backgroundPosition = "center";
+              el.style.backgroundRepeat = "no-repeat";
+            }
+          };
+          applyBg();
+          return {
+            ok: true,
+            originalState: { style: prevStyle },
+            proposedState: { src: op.src, background: true },
+            handle: {
+              operationId,
+              undo: () => {
+                if (prevStyle === null) el.removeAttribute("style");
+                else el.setAttribute("style", prevStyle);
+              },
+              redo: applyBg,
+            },
+          };
+        }
+        // <source> elements win over the <img> src, so they have to step aside
+        const sources = Array.from(img.closest("picture")?.querySelectorAll("source") ?? []).map((node) => ({
+          node,
+          srcset: node.getAttribute("srcset"),
+        }));
         const prevSrc = img.getAttribute("src");
         const prevSrcset = img.getAttribute("srcset");
         const prevAlt = img.getAttribute("alt");
         const prevFit = img.style.objectFit;
 
         const applyImg = () => {
-          img.setAttribute("src", op.src);
+          for (const { node } of sources) node.removeAttribute("srcset");
           img.removeAttribute("srcset");
+          img.setAttribute("src", op.src);
           if (op.alt !== undefined) img.setAttribute("alt", op.alt);
           if (op.objectFit) img.style.objectFit = op.objectFit;
         };
@@ -710,6 +744,7 @@ export class PatchEngine {
               if (prevSrc !== null) img.setAttribute("src", prevSrc);
               else img.removeAttribute("src");
               if (prevSrcset !== null) img.setAttribute("srcset", prevSrcset);
+              for (const { node, srcset } of sources) if (srcset !== null) node.setAttribute("srcset", srcset);
               if (prevAlt !== null) img.setAttribute("alt", prevAlt);
               else img.removeAttribute("alt");
               img.style.objectFit = prevFit;

@@ -32,7 +32,7 @@ execFileSync(pnpmBin, ["--filter", "@webmorph/extension", "zip"], {
 const outputDir = path.resolve("apps/extension/.output");
 const zipFiles = fs
   .readdirSync(outputDir)
-  .filter((f) => f.endsWith(".zip"))
+  .filter((f) => f.endsWith(".zip") && f.includes(`-${rootPkg.version}-`))
   .map((f) => path.join(outputDir, f));
 
 if (zipFiles.length === 0) {

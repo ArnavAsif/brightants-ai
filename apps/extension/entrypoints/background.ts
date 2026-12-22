@@ -1,14 +1,61 @@
-import { ExtensionMessageSchema, type ExtensionResponse } from "@webmorph/shared-schema";
+import {
+  ExtensionMessageSchema,
+  PanelDockSchema,
+  type BreakpointName,
+  type ExtensionResponse,
+  type PanelDock,
+} from "@webmorph/shared-schema";
 import { createActionableError } from "@webmorph/diagnostics";
 import { isRestrictedUrl } from "@webmorph/dom-engine";
+import { emulateViewport, onEmulationCancelled, stopAllEmulation } from "../device-emulation.js";
+
+const DOCK_STORAGE_KEY = "brightants_panel_dock";
 
 export default defineBackground(() => {
-  // Open Side Panel directly when clicking the toolbar icon
-  if (chrome.sidePanel?.setPanelBehavior) {
-    chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {
+  async function readDock(): Promise<PanelDock> {
+    const stored = await chrome.storage.local.get(DOCK_STORAGE_KEY);
+    return PanelDockSchema.catch("side").parse(stored[DOCK_STORAGE_KEY]);
+  }
+
+  // The toolbar icon opens the panel wherever the user last placed it
+  async function applyToolbarBehavior(): Promise<void> {
+    const dock = await readDock();
+    await chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: dock === "side" }).catch(() => {
       // ignore if unsupported in older Chromium builds
     });
   }
+  void applyToolbarBehavior();
+  // Fires only while openPanelOnActionClick is off
+  chrome.action.onClicked.addListener((tab) => {
+    void readDock().then(async (dock) => {
+      if (dock === "window") return openPanelWindow();
+      const closing = await relayToTab(tab, { type: "CLOSE_PANEL" });
+      if ((closing.data as { closed?: boolean } | undefined)?.closed) return;
+      // Pages Chrome protects cannot hold a dock, so the icon still opens something useful there
+      if (!closing.ok) return openPanelWindow();
+      await relayToTab(tab, { type: "SET_PANEL_DOCK", dock });
+    });
+  });
+
+  async function openPanelWindow(breakpoint?: BreakpointName): Promise<void> {
+    // Relative on purpose: getURL() returns a one-off address that Chrome refuses to open as a window
+    const url = `sidepanel.html?dock=window${breakpoint ? `&breakpoint=${breakpoint}` : ""}`;
+    const open = await chrome.runtime.getContexts({ contextTypes: ["TAB" as chrome.runtime.ContextType] });
+    const existing = open.find((ctx) => ctx.documentUrl?.includes("dock=window"));
+    if (existing) {
+      await chrome.windows.update(existing.windowId, { focused: true });
+      return;
+    }
+    await chrome.windows.create({ url, type: "popup", width: 420, height: 820 });
+  }
+
+  // The panel holds this port while a preview runs, so closing the panel also restores the page
+  chrome.runtime.onConnect.addListener((port) => {
+    if (port.name === "device-preview") port.onDisconnect.addListener(() => void stopAllEmulation());
+  });
+  onEmulationCancelled(() => {
+    chrome.runtime.sendMessage({ type: "CONTENT_EVENT", event: "DEVICE_PREVIEW_ENDED" }).catch(() => {});
+  });
 
   chrome.runtime.onInstalled.addListener(() => {
     chrome.storage.local.set({
@@ -17,13 +64,14 @@ export default defineBackground(() => {
     });
   });
 
-  async function getActiveTab(): Promise<chrome.tabs.Tab | null> {
-    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-    return tabs[0] ?? null;
+  /** The page being edited: the host of a docked panel, else the active tab of the last browser window. */
+  async function getTargetTab(sender: chrome.runtime.MessageSender): Promise<chrome.tabs.Tab | null> {
+    if (sender.tab && sender.frameId) return sender.tab;
+    const win = await chrome.windows.getLastFocused({ populate: true, windowTypes: ["normal"] });
+    return win.tabs?.find((tab) => tab.active) ?? null;
   }
 
-  async function relayToActiveTab(message: unknown): Promise<ExtensionResponse> {
-    const tab = await getActiveTab();
+  async function relayToTab(tab: chrome.tabs.Tab | null, message: unknown): Promise<ExtensionResponse> {
     if (!tab?.id) {
       return { ok: false, error: createActionableError("DISCONNECTED_COMPONENT", "No active tab found") };
     }
@@ -89,9 +137,58 @@ export default defineBackground(() => {
 
     const msg = parsed.data;
 
+    if (msg.type === "SET_PANEL_DOCK") {
+      const setDock = async (): Promise<ExtensionResponse> => {
+        // A device preview needs the panel outside the page; that is temporary, so keep the saved place
+        if (!msg.breakpoint) {
+          await chrome.storage.local.set({ [DOCK_STORAGE_KEY]: msg.dock });
+          await applyToolbarBehavior();
+        }
+        if (msg.dock === "window") await openPanelWindow(msg.breakpoint);
+        const res = await relayToTab(await getTargetTab(sender), msg);
+        // Side panel and window work without a page; docking inside one does not
+        return msg.dock === "side" || msg.dock === "window" ? { ok: true } : res;
+      };
+      setDock()
+        .then(sendResponse)
+        .catch((err) =>
+          sendResponse({ ok: false, error: createActionableError("DISCONNECTED_COMPONENT", String(err)) }),
+        );
+      return true;
+    }
+
+    if (msg.type === "SET_BREAKPOINT") {
+      const preview = async (): Promise<ExtensionResponse> => {
+        const tab = await getTargetTab(sender);
+        const url = isRestrictedUrl(tab?.url ?? "");
+        if (!tab?.id || url.restricted) return relayToTab(tab, msg);
+        await emulateViewport(tab.id, msg.customWidth ?? null);
+        // Give the page a moment to run its own resize handlers before auditing it
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        return relayToTab(tab, msg);
+      };
+      preview()
+        .then(sendResponse)
+        .catch((err) =>
+          sendResponse({
+            ok: false,
+            error: createActionableError(
+              "DISCONNECTED_COMPONENT",
+              `Device preview could not start: ${err instanceof Error ? err.message : String(err)}`,
+            ),
+          }),
+        );
+      return true;
+    }
+
     if (msg.type === "CAPTURE_TAB_SCREENSHOT") {
-      chrome.tabs
-        .captureVisibleTab({ format: "png" })
+      getTargetTab(sender)
+        .then((tab) =>
+          chrome.tabs.captureVisibleTab(tab?.windowId ?? chrome.windows.WINDOW_ID_CURRENT, {
+            format: "jpeg",
+            quality: 70,
+          }),
+        )
         .then((dataUrl) => sendResponse({ ok: true, data: { dataUrl } }))
         .catch((err) =>
           sendResponse({
@@ -105,7 +202,8 @@ export default defineBackground(() => {
       return true;
     }
 
-    relayToActiveTab(msg)
+    getTargetTab(sender)
+      .then((tab) => relayToTab(tab, msg))
       .then((res) => sendResponse(res))
       .catch((err) =>
         sendResponse({

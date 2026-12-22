@@ -1,34 +1,108 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  Activity,
+  Accessibility,
+  AlignLeft,
+  ArrowUp,
+  BoxSelect,
+  Braces,
+  Camera,
+  ChartColumn,
+  Check,
+  ChevronsUpDown,
+  CircleDot,
+  CircleQuestionMark,
   Code2,
+  Columns3,
+  Copy,
+  CreditCard,
+  DollarSign,
+  Expand,
   Eye,
+  EyeOff,
   GitBranch,
   Globe,
+  Grid3x3,
+  Hand,
+  Heading,
   History,
+  Image as ImageIcon,
+  Images,
+  Info,
   Layers,
+  LayoutGrid,
+  Link as LinkIcon,
+  List,
+  ListCollapse,
+  Lock,
+  LockOpen,
+  Mail,
+  Megaphone,
   Mic,
   MicOff,
+  Minus,
+  Monitor,
+  MonitorSmartphone,
   Moon,
   MousePointer2,
+  MousePointerClick,
+  Move,
+  Package,
+  Palette,
+  PanelBottom,
+  PanelTop,
+  PanelsTopLeft,
+  PenLine,
+  Phone,
+  Pilcrow,
+  Pin,
+  Play,
+  PlugZap,
   PlusSquare,
   Power,
+  Presentation,
+  Quote,
+  RectangleHorizontal,
   Redo2,
+  Rocket,
   RotateCcw,
-  Send,
+  Ruler,
+  Scaling,
+  SeparatorHorizontal,
+  Settings,
+  ShieldCheck,
+  ShoppingBag,
   SlidersHorizontal,
   Smartphone,
+  Smile,
   Sparkles,
+  Square,
+  SquareCheck,
+  Star,
+  Stethoscope,
   Sun,
+  Tablet,
+  Tag,
+  TextCursorInput,
+  Trash2,
+  TriangleAlert,
+  Type,
   Undo2,
+  Users,
+  Video,
+  WandSparkles,
+  Wrench,
   X,
+  Zap,
+  type LucideIcon,
 } from "lucide-react";
 import type {
+  AIEditPlan,
   BreakpointName,
   DiagnosticsReport,
   EditOperation,
   ElementType,
   FeedbackComment,
+  PatchTransaction,
   ProjectRecord,
   RevisionRecord,
   SectionType,
@@ -44,7 +118,7 @@ import { VIEWPORT_PRESETS } from "@webmorph/responsive-engine";
 import { PersistenceEngine } from "@webmorph/persistence-engine";
 import type { ExportArtifact, ExportFormat } from "@webmorph/code-exporter";
 import { createId, t } from "@webmorph/utils";
-import { WmBadge, WmButton, WmCollapsibleSection } from "@webmorph/ui";
+import { WmBadge, WmButton } from "@webmorph/ui";
 import {
   sendExtensionMessage,
   useSidePanelStore,
@@ -52,52 +126,61 @@ import {
   type EditorRemoteState,
   type SidePanelTab,
 } from "./store.js";
+import { Card, EmptyState, Waves, type Tone } from "./Card.js";
+import { SpacingRow, StyleGrid } from "./fields.js";
+import { ImageEditor } from "./ImageEditor.js";
+import {
+  INITIAL_BREAKPOINT,
+  IS_DOCKED_IN_PAGE,
+  PanelDockMenu,
+  closePanel,
+} from "./PanelDockMenu.js";
 
 const persistence = new PersistenceEngine();
 
-const ELEMENT_CATALOG: Array<{ type: ElementType; label: string }> = [
-  { type: "heading", label: "Heading" },
-  { type: "paragraph", label: "Paragraph" },
-  { type: "button", label: "Button" },
-  { type: "link", label: "Link" },
-  { type: "image", label: "Image" },
-  { type: "icon", label: "Icon" },
-  { type: "badge", label: "Badge" },
-  { type: "divider", label: "Divider" },
-  { type: "spacer", label: "Spacer" },
-  { type: "container", label: "Container" },
-  { type: "flex-container", label: "Flex Container" },
-  { type: "grid-container", label: "Grid Container" },
-  { type: "card", label: "Card" },
-  { type: "list", label: "List" },
-  { type: "video", label: "Video" },
-  { type: "input", label: "Input" },
-  { type: "textarea", label: "Textarea" },
-  { type: "select", label: "Select" },
-  { type: "checkbox", label: "Checkbox" },
-  { type: "radio", label: "Radio" },
-  { type: "accordion", label: "Accordion" },
-  { type: "tabs", label: "Tabs" },
+const ELEMENT_CATALOG: Array<{ type: ElementType; label: string; Icon: LucideIcon }> = [
+  { type: "heading", label: "Heading", Icon: Heading },
+  { type: "paragraph", label: "Paragraph", Icon: Pilcrow },
+  { type: "button", label: "Button", Icon: RectangleHorizontal },
+  { type: "link", label: "Link", Icon: LinkIcon },
+  { type: "image", label: "Image", Icon: ImageIcon },
+  { type: "icon", label: "Icon", Icon: Smile },
+  { type: "badge", label: "Badge", Icon: Tag },
+  { type: "divider", label: "Divider", Icon: Minus },
+  { type: "spacer", label: "Spacer", Icon: SeparatorHorizontal },
+  { type: "container", label: "Container", Icon: Square },
+  { type: "flex-container", label: "Flex box", Icon: Columns3 },
+  { type: "grid-container", label: "Grid box", Icon: Grid3x3 },
+  { type: "card", label: "Card", Icon: CreditCard },
+  { type: "list", label: "List", Icon: List },
+  { type: "video", label: "Video", Icon: Video },
+  { type: "input", label: "Input", Icon: TextCursorInput },
+  { type: "textarea", label: "Textarea", Icon: AlignLeft },
+  { type: "select", label: "Select", Icon: ChevronsUpDown },
+  { type: "checkbox", label: "Checkbox", Icon: SquareCheck },
+  { type: "radio", label: "Radio", Icon: CircleDot },
+  { type: "accordion", label: "Accordion", Icon: ListCollapse },
+  { type: "tabs", label: "Tabs", Icon: PanelsTopLeft },
 ];
 
-const SECTION_CATALOG: SectionType[] = [
-  "hero",
-  "features",
-  "services",
-  "about",
-  "testimonials",
-  "pricing",
-  "faq",
-  "cta",
-  "product-showcase",
-  "product-grid",
-  "gallery",
-  "team",
-  "statistics",
-  "newsletter",
-  "contact",
-  "header",
-  "footer",
+const SECTION_CATALOG: Array<{ type: SectionType; label: string; Icon: LucideIcon }> = [
+  { type: "hero", label: "Hero", Icon: Rocket },
+  { type: "features", label: "Features", Icon: Star },
+  { type: "services", label: "Services", Icon: Wrench },
+  { type: "about", label: "About", Icon: Info },
+  { type: "testimonials", label: "Testimonials", Icon: Quote },
+  { type: "pricing", label: "Pricing", Icon: DollarSign },
+  { type: "faq", label: "FAQ", Icon: CircleQuestionMark },
+  { type: "cta", label: "Call to action", Icon: Megaphone },
+  { type: "product-showcase", label: "Product", Icon: ShoppingBag },
+  { type: "product-grid", label: "Products", Icon: LayoutGrid },
+  { type: "gallery", label: "Gallery", Icon: Images },
+  { type: "team", label: "Team", Icon: Users },
+  { type: "statistics", label: "Stats", Icon: ChartColumn },
+  { type: "newsletter", label: "Newsletter", Icon: Mail },
+  { type: "contact", label: "Contact", Icon: Phone },
+  { type: "header", label: "Header", Icon: PanelTop },
+  { type: "footer", label: "Footer", Icon: PanelBottom },
 ];
 
 const EXPORT_FORMATS: Array<{ id: ExportFormat; label: string }> = [
@@ -115,6 +198,48 @@ const EXPORT_FORMATS: Array<{ id: ExportFormat; label: string }> = [
   { id: "diff", label: "Diff" },
 ];
 
+const DEVICE_GROUPS = [
+  {
+    label: "Desktop",
+    Icon: Monitor,
+    tone: "blue",
+    ids: ["desktop-1920", "desktop-1440", "laptop-1280"],
+  },
+  { label: "Tablet", Icon: Tablet, tone: "violet", ids: ["tablet-1024", "tablet-768"] },
+  {
+    label: "Mobile",
+    Icon: Smartphone,
+    tone: "green",
+    ids: ["mobile-430", "mobile-390", "mobile-375"],
+  },
+] as const;
+
+const AI_SUGGESTIONS: Array<{ text: string; Icon: LucideIcon; tone: Tone }> = [
+  { text: "Make this section modern and premium", Icon: WandSparkles, tone: "violet" },
+  { text: "Improve spacing and typography", Icon: Type, tone: "blue" },
+  { text: "Switch this section to a dark theme", Icon: Moon, tone: "orange" },
+];
+
+const ANIMATIONS = [
+  { preset: "fade-in", label: "Fade in", Icon: Sparkles, trigger: "load" },
+  { preset: "slide-up", label: "Slide up", Icon: ArrowUp, trigger: "load" },
+  { preset: "scale-in", label: "Scale in", Icon: Expand, trigger: "load" },
+  { preset: "hover-lift", label: "Hover lift", Icon: MousePointerClick, trigger: "hover" },
+  { preset: "scroll-reveal", label: "On scroll", Icon: Eye, trigger: "scroll" },
+  { preset: "sticky", label: "Sticky", Icon: Pin, trigger: "load" },
+] as const;
+
+const MODES = [
+  { id: "edit", label: "Edit", Icon: PenLine },
+  { id: "interact", label: "Interact", Icon: Hand },
+  { id: "preview", label: "Preview", Icon: Play },
+  { id: "client-meeting", label: "Client", Icon: Presentation },
+] as const;
+
+type DesignTab = "content" | "style" | "layout" | "advanced";
+
+const MAX_LISTED_ISSUES = 20;
+
 export function App(): React.JSX.Element {
   const store = useSidePanelStore();
   const { theme, locale, activeTab, editor, domTree, lastError } = store;
@@ -123,7 +248,9 @@ export function App(): React.JSX.Element {
   const [aiInput, setAiInput] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
   const [voiceActive, setVoiceActive] = useState(false);
-  const [insertPos, setInsertPos] = useState<"before" | "after" | "inside-end" | "section-end">("after");
+  const [insertPos, setInsertPos] = useState<"before" | "after" | "inside-end" | "section-end">(
+    "after",
+  );
   const [exportFormat, setExportFormat] = useState<ExportFormat>("nextjs");
   const [exportArtifact, setExportArtifact] = useState<ExportArtifact | null>(null);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
@@ -131,7 +258,11 @@ export function App(): React.JSX.Element {
   const [comments, setComments] = useState<FeedbackComment[]>([]);
   const [newCommentText, setNewCommentText] = useState("");
   const [activeBreakpoint, setActiveBreakpoint] = useState<BreakpointName>("global");
-  const [responsiveIssues, setResponsiveIssues] = useState<Array<{ selector: string; message: string }>>([]);
+  const [responsiveIssues, setResponsiveIssues] = useState<
+    Array<{ selector: string; message: string }>
+  >([]);
+  const [designTab, setDesignTab] = useState<DesignTab>("style");
+  const [lockedIds, setLockedIds] = useState<ReadonlySet<string>>(new Set());
   const [customCssProp, setCustomCssProp] = useState("");
   const [customCssVal, setCustomCssVal] = useState("");
   const [contextTokens, setContextTokens] = useState({ used: 0, budget: 4000 });
@@ -142,6 +273,13 @@ export function App(): React.JSX.Element {
 
   const abortRef = useRef<AbortController | null>(null);
   const memoryRef = useRef<ConversationMemory>({});
+  const previewPort = useRef<chrome.runtime.Port | null>(null);
+
+  // The thing people want from a picture is to swap it, so open on that
+  const selectedImageId = editor.selected?.tagName === "img" ? editor.selected.editorId : null;
+  useEffect(() => {
+    if (selectedImageId) setDesignTab("content");
+  }, [selectedImageId]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
@@ -153,11 +291,20 @@ export function App(): React.JSX.Element {
     // Sync initial state from active tab & listen for live content-script events
     refreshState();
     loadProjects();
+    if (INITIAL_BREAKPOINT) {
+      store.setActiveTab("responsive");
+      void previewDevice(INITIAL_BREAKPOINT);
+    }
 
     if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
       const listener = (msg: { type?: string; event?: string; payload?: EditorRemoteState }) => {
         if (msg?.type === "CONTENT_EVENT" && msg.event === "STATE_UPDATED" && msg.payload) {
           store.setEditorState(msg.payload);
+        }
+        if (msg?.type === "CONTENT_EVENT" && msg.event === "DEVICE_PREVIEW_ENDED") {
+          previewPort.current = null;
+          setActiveBreakpoint("global");
+          setResponsiveIssues([]);
         }
       };
       chrome.runtime.onMessage.addListener(listener);
@@ -170,7 +317,10 @@ export function App(): React.JSX.Element {
     const res = await sendExtensionMessage<EditorRemoteState>({ type: "GET_EDITOR_STATE" });
     if (res.ok && res.data) {
       store.setEditorState(res.data);
-      const treeRes = await sendExtensionMessage<LayerTreeNode>({ type: "GET_DOM_TREE", maxDepth: 6 });
+      const treeRes = await sendExtensionMessage<LayerTreeNode>({
+        type: "GET_DOM_TREE",
+        maxDepth: 6,
+      });
       if (treeRes.ok && treeRes.data) store.setDomTree(treeRes.data);
     } else if (res.error) {
       store.setLastError(res.error);
@@ -198,7 +348,10 @@ export function App(): React.JSX.Element {
     if (res.ok && res.data) {
       store.setEditorState(res.data);
       if (res.data.enabled) {
-        const treeRes = await sendExtensionMessage<LayerTreeNode>({ type: "GET_DOM_TREE", maxDepth: 6 });
+        const treeRes = await sendExtensionMessage<LayerTreeNode>({
+          type: "GET_DOM_TREE",
+          maxDepth: 6,
+        });
         if (treeRes.ok && treeRes.data) store.setDomTree(treeRes.data);
       }
     } else if (res.error) {
@@ -221,8 +374,46 @@ export function App(): React.JSX.Element {
     }
   }
 
-  async function setStyleProp(prop: string, value: string): Promise<void> {
+  async function previewDevice(id: BreakpointName): Promise<void> {
+    const width = VIEWPORT_PRESETS.find((p) => p.id === id)?.width ?? null;
+    if (width && IS_DOCKED_IN_PAGE) {
+      // Inside the page this panel would be squeezed to the device width too
+      const moved = await sendExtensionMessage({
+        type: "SET_PANEL_DOCK",
+        dock: "window",
+        breakpoint: id,
+      });
+      if (moved.error) store.setLastError(moved.error);
+      return;
+    }
+    if (width) previewPort.current ??= chrome.runtime.connect({ name: "device-preview" });
+    const res = await sendExtensionMessage<{ issues: typeof responsiveIssues }>({
+      type: "SET_BREAKPOINT",
+      breakpoint: id,
+      customWidth: width ?? undefined,
+    });
+    if (!res.ok || !res.data) {
+      if (res.error) store.setLastError(res.error);
+      return;
+    }
+    if (!width) {
+      previewPort.current?.disconnect();
+      previewPort.current = null;
+    }
+    setActiveBreakpoint(id);
+    setResponsiveIssues(res.data.issues);
+  }
+
+  async function selectTarget(target: string): Promise<void> {
+    const res = await sendExtensionMessage<EditorRemoteState>({ type: "SELECT_ELEMENT", target });
+    if (res.ok && res.data) store.setEditorState(res.data);
+  }
+
+  async function setStyles(properties: Record<string, string>): Promise<void> {
     if (!editor.selected) return;
+    const summary = Object.entries(properties)
+      .map(([prop, value]) => `${prop}: ${value}`)
+      .join(", ");
     if (activeBreakpoint !== "global") {
       await applyOps(
         [
@@ -230,17 +421,76 @@ export function App(): React.JSX.Element {
             type: "addResponsiveRule",
             target: "selected-element",
             breakpoint: activeBreakpoint,
-            properties: { [prop]: value },
+            properties,
           },
         ],
-        `Responsive ${activeBreakpoint}: ${prop}`,
+        `${activeBreakpoint}: ${summary}`,
       );
       return;
     }
     await applyOps(
-      [{ type: "setStyle", target: "selected-element", properties: { [prop]: value }, important: false }],
-      `Set ${prop}: ${value}`,
+      [{ type: "setStyle", target: "selected-element", properties, important: false }],
+      `Set ${summary}`,
     );
+  }
+
+  const setStyleProp = (prop: string, value: string): void => void setStyles({ [prop]: value });
+
+  async function toggleLock(editorId: string): Promise<void> {
+    const locked = !lockedIds.has(editorId);
+    const res = await sendExtensionMessage({ type: "LOCK_ELEMENT", editorId, locked });
+    if (!res.ok) return;
+    setLockedIds((prev) => {
+      const next = new Set(prev);
+      if (locked) next.add(editorId);
+      else next.delete(editorId);
+      return next;
+    });
+  }
+
+  async function runCommand(type: "UNDO" | "REDO"): Promise<void> {
+    const r = await sendExtensionMessage<EditorRemoteState>({ type });
+    if (r.ok && r.data) store.setEditorState(r.data);
+  }
+
+  async function toggleScreenshotSharing(enable: boolean): Promise<void> {
+    const granted = enable ? await chrome.permissions.request({ origins: ["<all_urls>"] }) : false;
+    store.updatePrivacy({ allowScreenshotSharing: granted });
+  }
+
+  /** Previews a plan on the page and reports what really happened, not what the AI intended. */
+  async function previewPlan(entryId: string, plan: AIEditPlan, note = ""): Promise<void> {
+    const res = await sendExtensionMessage<{
+      transaction?: PatchTransaction;
+      state?: EditorRemoteState;
+    }>({
+      type: "PREVIEW_AI_PLAN",
+      plan,
+    });
+    if (res.data?.state) store.setEditorState(res.data.state);
+    const records = res.data?.transaction?.operations ?? [];
+    const applied = records.filter((o) => o.status === "applied").length;
+    if (!res.ok || applied === 0) {
+      const reason = res.error?.message ?? records.find((o) => o.error)?.error ?? "unknown reason";
+      store.updateChatEntry(entryId, {
+        content: `${note}Nothing was changed on the page: ${reason}. Re-select the element and try again.`,
+        status: "error",
+      });
+      return;
+    }
+    // The page keeps earlier previews underneath this one, so their Apply/Reject buttons are settled
+    for (const entry of useSidePanelStore.getState().chat) {
+      if (entry.id !== entryId && entry.status === "ready" && entry.plan?.operations.length) {
+        store.updateChatEntry(entry.id, { status: "applied" });
+      }
+    }
+    const skipped =
+      records.length - applied + plan.warnings.filter((w) => w.startsWith("Skipped")).length;
+    store.updateChatEntry(entryId, {
+      content: `${note}${plan.summary} (${applied} change${applied === 1 ? "" : "s"} previewing live${skipped > 0 ? `, ${skipped} skipped` : ""})`,
+      plan,
+      status: "ready",
+    });
   }
 
   async function handleAiSubmit(promptOverride?: string): Promise<void> {
@@ -260,6 +510,7 @@ export function App(): React.JSX.Element {
 
     setAiBusy(true);
     abortRef.current = new AbortController();
+    let localPlan: AIEditPlan | null = null;
 
     try {
       const ctxRes = await sendExtensionMessage<CollectedAIContext>({
@@ -270,7 +521,8 @@ export function App(): React.JSX.Element {
 
       if (!ctxRes.ok || !ctxRes.data) {
         store.updateChatEntry(assistantMsgId, {
-          content: ctxRes.error?.message ?? "Could not collect page context. Activate the editor first.",
+          content:
+            ctxRes.error?.message ?? "Could not collect page context. Activate the editor first.",
           status: "error",
         });
         return;
@@ -279,35 +531,19 @@ export function App(): React.JSX.Element {
       const context = ctxRes.data;
       setContextTokens({ used: context.estimatedTokens, budget: context.tokenBudget });
 
-      // 1. Try deterministic local solver first (instant, zero token cost, works in local-only mode)
-      const localPlan = tryDeterministicLocalPlan(prompt, context, memoryRef.current);
-      if (localPlan) {
-        if (localPlan.requiresClarification || localPlan.operations.length === 0) {
-          store.updateChatEntry(assistantMsgId, {
-            content: localPlan.clarificationQuestion ?? localPlan.summary,
-            plan: localPlan,
-            status: "ready",
-          });
-          return;
-        }
-        const prevRes = await sendExtensionMessage<{ state?: EditorRemoteState }>({
-          type: "PREVIEW_AI_PLAN",
-          plan: localPlan,
-        });
-        if (prevRes.ok && prevRes.data?.state) store.setEditorState(prevRes.data.state);
-        store.updateChatEntry(assistantMsgId, {
-          content: `${localPlan.summary} (${localPlan.operations.length} change${localPlan.operations.length === 1 ? "" : "s"} previewing live)`,
-          plan: localPlan,
-          status: "ready",
-        });
-        return;
-      }
+      // The keyword solver understands only one simple command, so it is the offline fallback, never the first choice
+      localPlan = tryDeterministicLocalPlan(prompt, context, memoryRef.current);
 
       if (store.privacy.localOnlyMode || !store.privacy.allowAiContextSharing) {
+        if (localPlan && localPlan.operations.length > 0) {
+          await previewPlan(assistantMsgId, localPlan);
+          return;
+        }
         store.updateChatEntry(assistantMsgId, {
           content:
+            localPlan?.clarificationQuestion ??
             "Local-only privacy mode is enabled. This complex request requires a configured AI gateway, or try a direct editing prompt (size, color, icon, sticky, section, spacing).",
-          status: "error",
+          status: localPlan ? "ready" : "error",
         });
         return;
       }
@@ -315,13 +551,17 @@ export function App(): React.JSX.Element {
       const gatewayCheck = validateGatewayUrl(store.aiGatewayUrl);
       if (!gatewayCheck.valid || !gatewayCheck.normalized) {
         store.updateChatEntry(assistantMsgId, {
-          content: gatewayCheck.error ?? "Invalid AI Gateway URL. Update it in the Diag tab.",
+          content: gatewayCheck.error ?? "Invalid AI Gateway URL. Update it in Settings.",
           status: "error",
         });
         return;
       }
 
-      // 2. Request structured plan from AI Gateway with SSE streaming
+      const shot = store.privacy.allowScreenshotSharing
+        ? await sendExtensionMessage<{ dataUrl?: string }>({ type: "CAPTURE_TAB_SCREENSHOT" })
+        : null;
+
+      // Request structured plan from AI Gateway with SSE streaming
       let streamed = "";
       const remote = await requestRemoteAIEditPlan({
         gatewayUrl: gatewayCheck.normalized,
@@ -331,11 +571,17 @@ export function App(): React.JSX.Element {
         modelConfig: store.modelConfig,
         context,
         conversationHistory: store.chat.map((c) => ({ role: c.role, content: c.content })),
+        attachments: shot?.data?.dataUrl
+          ? [{ kind: "screenshot", mimeType: "image/jpeg", dataUrl: shot.data.dataUrl }]
+          : [],
         callbacks: {
           signal: abortRef.current.signal,
           onToken: (delta) => {
             streamed += delta;
-            store.updateChatEntry(assistantMsgId, { content: streamed.slice(-400), status: "streaming" });
+            store.updateChatEntry(assistantMsgId, {
+              content: streamed.slice(-400),
+              status: "streaming",
+            });
           },
         },
       });
@@ -359,23 +605,23 @@ export function App(): React.JSX.Element {
         return;
       }
 
-      const prevRes = await sendExtensionMessage<{ state?: EditorRemoteState }>({
-        type: "PREVIEW_AI_PLAN",
-        plan: remote.plan,
-      });
-      if (prevRes.ok && prevRes.data?.state) store.setEditorState(prevRes.data.state);
-      store.updateChatEntry(assistantMsgId, {
-        content: `${remote.plan.summary} (${remote.plan.operations.length} change${remote.plan.operations.length === 1 ? "" : "s"} previewing live)`,
-        plan: remote.plan,
-        status: "ready",
-      });
+      await previewPlan(assistantMsgId, remote.plan);
     } catch (err) {
       const rawMsg = err instanceof Error ? err.message : "AI request failed or cancelled";
-      const isNetworkDown =
-        /failed to fetch|networkerror|load failed|err_connection_refused/i.test(rawMsg);
+      const isNetworkDown = /failed to fetch|networkerror|load failed|err_connection_refused/i.test(
+        rawMsg,
+      );
+      if (isNetworkDown && localPlan && localPlan.operations.length > 0) {
+        await previewPlan(
+          assistantMsgId,
+          localPlan,
+          "AI gateway unreachable, used a basic local edit instead. ",
+        );
+        return;
+      }
       store.updateChatEntry(assistantMsgId, {
         content: isNetworkDown
-          ? `Cannot reach BrightAnts AI Gateway at ${store.aiGatewayUrl}. Check your Vercel Gateway URL in the Diag tab (or start the local API server for localhost).`
+          ? `Cannot reach BrightAnts AI Gateway at ${store.aiGatewayUrl}. Check your Vercel Gateway URL in Settings (or start the local API server for localhost).`
           : rawMsg,
         status: "error",
       });
@@ -387,9 +633,14 @@ export function App(): React.JSX.Element {
 
   function startVoiceInput(): void {
     const SpeechRec =
-      (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
-        .SpeechRecognition ??
-      (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
+      (
+        window as unknown as {
+          SpeechRecognition?: new () => unknown;
+          webkitSpeechRecognition?: new () => unknown;
+        }
+      ).SpeechRecognition ??
+      (window as unknown as { webkitSpeechRecognition?: new () => unknown })
+        .webkitSpeechRecognition;
 
     if (!SpeechRec) {
       store.setLastError({
@@ -471,29 +722,29 @@ export function App(): React.JSX.Element {
     const isSelected = editor.selected?.editorId === node.editorId;
     return (
       <div key={node.editorId}>
-        <div
-          style={{ paddingLeft: `${depth * 12 + 6}px` }}
-          className={`flex items-center justify-between py-1 pr-2 text-[11px] rounded cursor-pointer ${
+        <button
+          type="button"
+          style={{ paddingLeft: `${Math.min(depth, 8) * 10 + 6}px` }}
+          className={`wm-focus flex w-full items-center gap-1.5 rounded-lg py-1.5 pr-2 text-left text-[11.5px] ${
             isSelected
-              ? "bg-blue-600 text-white"
-              : "hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200"
+              ? "bg-linear-135 from-blue-600 to-indigo-600 text-white"
+              : "text-zinc-800 hover:bg-blue-600/8 dark:text-zinc-200 dark:hover:bg-blue-400/12"
           }`}
-          onClick={async () => {
-            const res = await sendExtensionMessage<EditorRemoteState>({
-              type: "SELECT_ELEMENT",
-              target: node.editorId,
-            });
-            if (res.ok && res.data) store.setEditorState(res.data);
-          }}
+          onClick={() => void selectTarget(node.editorId)}
         >
-          <span className="truncate font-mono">
-            <span className="opacity-60">&lt;{node.tagName}&gt;</span> {node.label}
+          <span
+            className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+              isSelected ? "bg-white/20" : "bg-violet-500/12 text-violet-700 dark:text-violet-300"
+            }`}
+          >
+            {node.tagName}
           </span>
-          <span className="flex items-center gap-1 shrink-0 ml-2">
-            {node.locked && <WmBadge tone="warn">L</WmBadge>}
-            {node.hidden && <WmBadge tone="neutral">H</WmBadge>}
+          <span className="min-w-0 flex-1 truncate">
+            {node.label.replace(/^[\w-]+\s*/, "") || node.selector}
           </span>
-        </div>
+          {node.locked && <Lock aria-label="Locked" className="h-3 w-3 shrink-0" />}
+          {node.hidden && <EyeOff aria-label="Hidden" className="h-3 w-3 shrink-0" />}
+        </button>
         {childEls}
       </div>
     );
@@ -502,11 +753,13 @@ export function App(): React.JSX.Element {
   // Dedicated Client Meeting Mode (Phase 14)
   if (editor.mode === "client-meeting") {
     return (
-      <div className="min-h-screen flex flex-col bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 p-4 space-y-4">
-        <header className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+      <div className="wm-app flex min-h-screen flex-col space-y-4 p-4 text-zinc-900 dark:text-zinc-100">
+        <header className="flex items-center justify-between">
           <div>
-            <h1 className="text-sm font-semibold">{t(locale, "client.title")}</h1>
-            <p className="text-[11px] text-zinc-500">{editor.title || editor.url}</p>
+            <h1 className="text-base font-bold">{t(locale, "client.title")}</h1>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              {editor.title || editor.url}
+            </p>
           </div>
           <WmButton
             size="xs"
@@ -516,7 +769,7 @@ export function App(): React.JSX.Element {
           </WmButton>
         </header>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <WmButton
             variant={store.compareOriginal ? "primary" : "secondary"}
             onClick={async () => {
@@ -540,22 +793,25 @@ export function App(): React.JSX.Element {
           </WmButton>
         </div>
 
-        <section className="space-y-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-            Client Feedback ({comments.length})
-          </h2>
+        <section className="wm-card tone-violet space-y-3 p-3">
+          <h2 className="wm-heading">Client Feedback ({comments.length})</h2>
           <div className="flex gap-2">
             <input
               value={newCommentText}
               onChange={(e) => setNewCommentText(e.target.value)}
               placeholder="Record client comment or approval note..."
-              className="flex-1 px-2.5 py-1.5 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
+              className="wm-input"
             />
             <WmButton
               variant="primary"
               onClick={async () => {
                 if (!newCommentText.trim()) return;
-                const proj = projects[0] ?? (await persistence.createProject({ name: editor.title || "Client Site", url: editor.url || "https://example.com" }));
+                const proj =
+                  projects[0] ??
+                  (await persistence.createProject({
+                    name: editor.title || "Client Site",
+                    url: editor.url || "https://example.com",
+                  }));
                 const created = await persistence.addComment({
                   projectId: proj.id,
                   pageUrl: editor.url,
@@ -577,11 +833,11 @@ export function App(): React.JSX.Element {
             {comments.map((c) => (
               <div
                 key={c.id}
-                className="p-2 rounded border border-zinc-200 dark:border-zinc-800 flex items-center justify-between"
+                className="rounded-xl border border-(--line) bg-(--card) p-2.5 flex items-center justify-between"
               >
                 <div>
                   <div className="text-xs font-medium">{c.body}</div>
-                  <div className="text-[10px] text-zinc-500">
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
                     {c.author} · {c.scope} {c.targetSelector ? `(${c.targetSelector})` : ""}
                   </div>
                 </div>
@@ -594,1115 +850,1443 @@ export function App(): React.JSX.Element {
     );
   }
 
-  const tabs: Array<{ id: SidePanelTab; label: string; icon: React.ReactNode }> = [
-    { id: "layers", label: t(locale, "tabs.layers"), icon: <Layers className="w-3.5 h-3.5" /> },
-    { id: "properties", label: t(locale, "tabs.properties"), icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
-    { id: "ai", label: t(locale, "tabs.ai"), icon: <Sparkles className="w-3.5 h-3.5" /> },
-    { id: "components", label: t(locale, "tabs.components"), icon: <PlusSquare className="w-3.5 h-3.5" /> },
-    { id: "responsive", label: "Resp", icon: <Smartphone className="w-3.5 h-3.5" /> },
-    { id: "revisions", label: t(locale, "tabs.revisions"), icon: <History className="w-3.5 h-3.5" /> },
-    { id: "export", label: t(locale, "tabs.export"), icon: <Code2 className="w-3.5 h-3.5" /> },
-    { id: "diagnostics", label: "Diag", icon: <Activity className="w-3.5 h-3.5" /> },
+  const tabs: Array<{ id: SidePanelTab; label: string; Icon: LucideIcon; tone: Tone }> = [
+    {
+      id: "properties",
+      label: t(locale, "tabs.properties"),
+      Icon: SlidersHorizontal,
+      tone: "blue",
+    },
+    { id: "ai", label: t(locale, "tabs.ai"), Icon: Sparkles, tone: "violet" },
+    { id: "components", label: t(locale, "tabs.components"), Icon: PlusSquare, tone: "cyan" },
+    { id: "layers", label: t(locale, "tabs.layers"), Icon: Layers, tone: "pink" },
+    {
+      id: "responsive",
+      label: t(locale, "tabs.responsive"),
+      Icon: MonitorSmartphone,
+      tone: "green",
+    },
+    { id: "animate", label: t(locale, "tabs.animate"), Icon: Zap, tone: "orange" },
+    { id: "revisions", label: t(locale, "tabs.revisions"), Icon: History, tone: "blue" },
+    { id: "export", label: t(locale, "tabs.export"), Icon: Code2, tone: "pink" },
+    { id: "diagnostics", label: t(locale, "tabs.settings"), Icon: Settings, tone: "slate" },
+  ];
+
+  const designTabs: Array<{ id: DesignTab; label: string }> = [
+    { id: "content", label: t(locale, "props.content") },
+    { id: "style", label: t(locale, "tabs.style") },
+    { id: "layout", label: t(locale, "props.layout") },
+    { id: "advanced", label: t(locale, "tabs.advanced") },
   ];
 
   const sel = editor.selected;
+  const imageGateway = validateGatewayUrl(store.aiGatewayUrl);
+  const noSelection = (
+    <EmptyState
+      Icon={MousePointer2}
+      tone="blue"
+      title={editor.enabled ? "Pick something to edit" : "Editor is off"}
+      text={
+        editor.enabled
+          ? t(locale, "props.noSelection")
+          : "Press Start editing, then click any element on the page."
+      }
+    />
+  );
 
   return (
-    <div className="h-screen flex flex-col bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 select-none">
-      {/* Top Bar */}
-      <header className="flex items-center justify-between px-3 py-2 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-5 h-5 rounded bg-blue-600 text-white flex items-center justify-center font-bold text-[11px]">
+    <div className="wm-app flex h-screen select-none flex-col overflow-hidden text-zinc-900 dark:text-zinc-100">
+      <header className="relative z-10 shrink-0">
+        <Waves className="right-0 top-0 h-16 w-44 rotate-180 opacity-25 dark:opacity-20" />
+        <div className="relative flex flex-wrap items-center gap-2.5 px-3 pb-1 pt-3 max-[359px]:gap-x-2">
+          <div
+            aria-hidden="true"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-linear-135 from-[#0a8bff] to-[#2a4be8] text-lg font-extrabold text-white shadow-md shadow-blue-600/30"
+          >
             B
           </div>
-          <span className="font-semibold text-xs truncate">{t(locale, "app.name")}</span>
-          <WmBadge tone={editor.enabled ? "success" : "neutral"}>
-            {editor.enabled ? "LIVE" : "OFF"}
-          </WmBadge>
-        </div>
+          <div className="min-w-0 flex-1 md:flex-none">
+            <div className="truncate text-sm font-bold leading-tight max-[359px]:text-[13px]">{t(locale, "app.name")}</div>
+            <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] leading-tight">
+              <span className="tabular-nums text-zinc-600 dark:text-zinc-300">
+                v{chrome.runtime.getManifest().version}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-1.5 py-px font-semibold ${
+                  editor.enabled
+                    ? "bg-emerald-500/18 text-emerald-800 dark:text-emerald-300"
+                    : "bg-zinc-500/15 text-zinc-700 dark:text-zinc-300"
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${editor.enabled ? "bg-emerald-500" : "bg-zinc-400"}`}
+                />
+                {editor.enabled ? "Live" : "Off"}
+              </span>
+            </div>
+          </div>
 
-        <div className="flex items-center gap-1">
-          <WmButton
-            size="xs"
-            variant={editor.enabled ? "danger" : "primary"}
-            onClick={toggleEditor}
-            title={editor.enabled ? t(locale, "toolbar.deactivate") : t(locale, "toolbar.activate")}
-          >
-            <Power className="w-3 h-3" />
-            <span>{editor.enabled ? "Stop" : "Edit"}</span>
-          </WmButton>
-          <WmButton
-            size="xs"
-            variant="ghost"
-            disabled={editor.history.undoCount === 0}
-            onClick={async () => {
-              const r = await sendExtensionMessage<EditorRemoteState>({ type: "UNDO" });
-              if (r.ok && r.data) store.setEditorState(r.data);
-            }}
-            title={t(locale, "toolbar.undo")}
-            aria-label={t(locale, "toolbar.undo")}
-          >
-            <Undo2 className="w-3.5 h-3.5" />
-          </WmButton>
-          <WmButton
-            size="xs"
-            variant="ghost"
-            disabled={editor.history.redoCount === 0}
-            onClick={async () => {
-              const r = await sendExtensionMessage<EditorRemoteState>({ type: "REDO" });
-              if (r.ok && r.data) store.setEditorState(r.data);
-            }}
-            title={t(locale, "toolbar.redo")}
-            aria-label={t(locale, "toolbar.redo")}
-          >
-            <Redo2 className="w-3.5 h-3.5" />
-          </WmButton>
-          <WmButton
-            size="xs"
-            variant="ghost"
-            onClick={() => store.setLocale(locale === "en" ? "bn" : "en")}
-            title="Switch Language (English / বাংলা)"
-            aria-label="Switch Language"
-          >
-            <Globe className="w-3.5 h-3.5" />
-            <span className="text-[10px] uppercase">{locale}</span>
-          </WmButton>
-          <WmButton
-            size="xs"
-            variant="ghost"
-            onClick={() => store.setTheme(theme === "dark" ? "light" : "dark")}
-            title="Toggle Theme"
-            aria-label="Toggle Theme"
-          >
-            {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-          </WmButton>
+          <div className="flex items-center gap-1 max-[359px]:gap-0.5 md:order-3">
+            <button
+              type="button"
+              className="wm-iconbtn"
+              disabled={editor.history.undoCount === 0 && !editor.hasPendingPreview}
+              onClick={() => void runCommand("UNDO")}
+              title={t(locale, "toolbar.undo")}
+              aria-label={t(locale, "toolbar.undo")}
+            >
+              <Undo2 className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              className="wm-iconbtn"
+              disabled={editor.history.redoCount === 0}
+              onClick={() => void runCommand("REDO")}
+              title={t(locale, "toolbar.redo")}
+              aria-label={t(locale, "toolbar.redo")}
+            >
+              <Redo2 className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              className={`wm-iconbtn ${store.compareOriginal ? "text-orange-600! ring-2 ring-orange-400 dark:text-orange-300!" : ""}`}
+              aria-pressed={store.compareOriginal}
+              onClick={async () => {
+                const next = !store.compareOriginal;
+                store.setCompareOriginal(next);
+                await sendExtensionMessage({ type: "TOGGLE_COMPARE", showOriginal: next });
+              }}
+              title={
+                store.compareOriginal ? "Showing the original page" : t(locale, "toolbar.compare")
+              }
+              aria-label={t(locale, "toolbar.compare")}
+            >
+              <Eye className="h-4 w-4" />
+            </button>
+            <PanelDockMenu locale={locale} onError={store.setLastError} />
+            <button
+              type="button"
+              className="wm-iconbtn hover:text-red-600! dark:hover:text-red-300!"
+              onClick={closePanel}
+              title={t(locale, "panel.close")}
+              aria-label={t(locale, "panel.close")}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="flex basis-full items-center gap-1.5 md:order-2 md:ml-auto md:basis-auto">
+            {editor.enabled ? (
+              <>
+                <div role="group" aria-label="Mode" className="wm-seg min-w-0 flex-1">
+                  {MODES.map(({ id, label, Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={editor.mode === id}
+                      onClick={async () => {
+                        const r = await sendExtensionMessage<EditorRemoteState>({
+                          type: "SET_MODE",
+                          mode: id,
+                        });
+                        if (r.ok && r.data) store.setEditorState(r.data);
+                      }}
+                    >
+                      <Icon className="h-3.5 w-3.5 max-[359px]:hidden" />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="wm-iconbtn text-red-600! dark:text-red-300!"
+                  onClick={toggleEditor}
+                  title={t(locale, "toolbar.deactivate")}
+                  aria-label={t(locale, "toolbar.deactivate")}
+                >
+                  <Power className="h-4 w-4" />
+                </button>
+              </>
+            ) : (
+              <WmButton
+                variant="primary"
+                className="h-9 w-full rounded-xl!"
+                onClick={toggleEditor}
+                title={t(locale, "toolbar.activate")}
+              >
+                <Power className="h-4 w-4" />
+                {t(locale, "toolbar.start")}
+              </WmButton>
+            )}
+          </div>
         </div>
       </header>
 
-      {/* Mode & Compare Sub-Bar */}
-      <div className="flex items-center justify-between px-3 py-1.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 shrink-0 gap-1">
-        <div className="flex items-center gap-1">
-          {(["edit", "interact", "preview", "client-meeting"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={async () => {
-                const r = await sendExtensionMessage<EditorRemoteState>({ type: "SET_MODE", mode: m });
-                if (r.ok && r.data) store.setEditorState(r.data);
-              }}
-              className={`px-2 py-0.5 text-[10px] rounded font-medium cursor-pointer ${
-                editor.mode === m
-                  ? "bg-blue-600 text-white"
-                  : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800"
-              }`}
-            >
-              {m === "client-meeting" ? "Client" : m.charAt(0).toUpperCase() + m.slice(1)}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={async () => {
-            const next = !store.compareOriginal;
-            store.setCompareOriginal(next);
-            await sendExtensionMessage({ type: "TOGGLE_COMPARE", showOriginal: next });
-          }}
-          className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] rounded border cursor-pointer ${
-            store.compareOriginal
-              ? "border-amber-500 bg-amber-500/15 text-amber-600 dark:text-amber-300"
-              : "border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400"
-          }`}
-        >
-          <Eye className="w-3 h-3" />
-          <span>{store.compareOriginal ? "Original" : "Compare"}</span>
-        </button>
-      </div>
-
-      {/* Actionable Error Banner */}
       {lastError && (
         <div
           role="alert"
-          className="px-3 py-2 bg-red-50 dark:bg-red-950/50 border-b border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-[11px] flex items-start justify-between gap-2"
+          className="wm-card tone-red mx-3 mt-2 flex shrink-0 items-start gap-2.5 p-2.5"
         >
-          <div>
-            <div className="font-semibold">{lastError.code}: {lastError.message}</div>
-            {lastError.actionableHint && <div className="opacity-80 mt-0.5">{lastError.actionableHint}</div>}
+          <span className="wm-chip">
+            <TriangleAlert className="h-4 w-4" />
+          </span>
+          <div className="min-w-0 flex-1 text-[11.5px] leading-snug">
+            <div className="font-semibold">{lastError.message}</div>
+            {lastError.actionableHint && (
+              <div className="wm-muted mt-0.5">{lastError.actionableHint}</div>
+            )}
           </div>
-          <button type="button" onClick={() => store.setLastError(null)} aria-label="Dismiss error">
-            <X className="w-3.5 h-3.5" />
+          <button
+            type="button"
+            className="wm-action"
+            onClick={() => store.setLastError(null)}
+            aria-label="Dismiss error"
+          >
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
       )}
 
-      {/* Main Tab Strip */}
-      <nav
-        aria-label="Editor panels"
-        className="grid grid-cols-8 border-b border-zinc-200 dark:border-zinc-800 shrink-0"
-      >
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => {
-              store.setActiveTab(tab.id);
-              if (tab.id === "diagnostics") refreshDiagnostics();
-              if (tab.id === "export") runExport(exportFormat);
-            }}
-            className={`flex flex-col items-center justify-center py-1.5 gap-0.5 text-[10px] border-b-2 cursor-pointer transition-colors ${
-              activeTab === tab.id
-                ? "border-blue-600 text-blue-600 dark:text-blue-400 font-semibold"
-                : "border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
-            }`}
+      <div className="flex min-h-0 flex-1 gap-2.5 p-3 pt-2.5">
+        <div className="relative w-[62px] shrink-0 overflow-hidden rounded-2xl border border-(--line) bg-(--card)/75 shadow-(--lift)">
+          <Waves className="wm-waves bottom-0 left-0 h-32 w-full opacity-75 dark:opacity-40" />
+          <nav
+            aria-label="Editor panels"
+            className="wm-rail relative flex h-full flex-col gap-0.5 overflow-y-auto p-1"
           >
-            {tab.icon}
-            <span className="truncate max-w-full px-0.5">{tab.label}</span>
-          </button>
-        ))}
-      </nav>
-
-      {/* Main Content Area */}
-      <main className="flex-1 overflow-y-auto">
-        {/* LAYERS TAB */}
-        {activeTab === "layers" && (
-          <div className="p-2 space-y-2">
-            <div className="flex gap-1.5">
-              <input
-                value={layerQuery}
-                onChange={(e) => setLayerQuery(e.target.value)}
-                placeholder={t(locale, "layers.searchPlaceholder")}
-                className="flex-1 px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
-              />
-              <WmButton
-                size="xs"
-                onClick={async () => {
-                  const res = await sendExtensionMessage<LayerTreeNode>({ type: "GET_DOM_TREE", maxDepth: 6 });
-                  if (res.ok && res.data) store.setDomTree(res.data);
+            {tabs.map(({ id, label, Icon, tone }) => (
+              <button
+                key={id}
+                type="button"
+                aria-label={label}
+                aria-current={activeTab === id ? "page" : undefined}
+                title={label}
+                onClick={() => {
+                  store.setActiveTab(id);
+                  if (id === "diagnostics") refreshDiagnostics();
+                  if (id === "export") runExport(exportFormat);
                 }}
+                className={`wm-railbtn tone-${tone} ${
+                  id === "diagnostics" ? `mt-auto ${activeTab === id ? "" : "bg-(--card)/85"}` : ""
+                }`}
               >
-                Refresh
-              </WmButton>
-            </div>
-            {domTree ? renderLayerNode(domTree) : (
-              <p className="text-xs text-zinc-500 p-4 text-center">{t(locale, "layers.empty")}</p>
-            )}
-          </div>
-        )}
+                <Icon className="h-[19px] w-[19px]" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </nav>
+        </div>
 
-        {/* PROPERTIES TAB (15 Sections) */}
-        {activeTab === "properties" && (
-          <div>
-            {!sel ? (
-              <div className="p-6 text-center space-y-2 text-zinc-500">
-                <MousePointer2 className="w-6 h-6 mx-auto opacity-50" />
-                <p className="text-xs">{t(locale, "props.noSelection")}</p>
-              </div>
+        <main className="-m-1 min-w-0 flex-1 overflow-y-auto p-1">
+          {activeTab === "properties" &&
+            (!sel ? (
+              noSelection
             ) : (
-              <>
-                {/* Breadcrumbs & Quick Actions */}
-                <div className="px-3 py-2 border-b border-zinc-200 dark:border-zinc-800 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-semibold truncate">{sel.selector}</span>
-                    <div className="flex items-center gap-1">
-                      <WmBadge tone="info">{sel.capability}</WmBadge>
-                      <WmButton
-                        size="xs"
-                        variant="ghost"
-                        onClick={() => sendExtensionMessage({ type: "RESET_ELEMENT", target: "selected-element" })}
-                        title={t(locale, "props.resetElement")}
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                      </WmButton>
+              <div className="space-y-2.5">
+                <div className="gap-2.5 space-y-2.5 md:flex md:items-center md:space-y-0">
+                  <div className="wm-card tone-violet min-w-0 flex-1 p-2.5">
+                    <div className="flex items-center gap-1.5">
+                      <span className="wm-heading max-[389px]:hidden">Element</span>
+                      <span className="truncate rounded-full bg-linear-135 from-violet-600 to-fuchsia-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+                        {sel.tagName}
+                      </span>
+                      <div className="ml-auto flex">
+                        <button
+                          type="button"
+                          className="wm-action"
+                          title="Duplicate"
+                          aria-label="Duplicate"
+                          onClick={() =>
+                            applyOps(
+                              [
+                                {
+                                  type: "duplicateElement",
+                                  target: "selected-element",
+                                  position: "after",
+                                },
+                              ],
+                              "Duplicate element",
+                            )
+                          }
+                        >
+                          <Copy className="h-[15px] w-[15px]" />
+                        </button>
+                        <button
+                          type="button"
+                          className="wm-action"
+                          title={t(locale, "layers.hide")}
+                          aria-label={t(locale, "layers.hide")}
+                          onClick={() =>
+                            applyOps(
+                              [
+                                {
+                                  type: "removeElement",
+                                  target: "selected-element",
+                                  softHide: true,
+                                },
+                              ],
+                              "Hide element",
+                            )
+                          }
+                        >
+                          <EyeOff className="h-[15px] w-[15px]" />
+                        </button>
+                        <button
+                          type="button"
+                          className="wm-action"
+                          title={t(
+                            locale,
+                            lockedIds.has(sel.editorId) ? "layers.unlock" : "layers.lock",
+                          )}
+                          aria-label={t(
+                            locale,
+                            lockedIds.has(sel.editorId) ? "layers.unlock" : "layers.lock",
+                          )}
+                          onClick={() => void toggleLock(sel.editorId)}
+                        >
+                          {lockedIds.has(sel.editorId) ? (
+                            <Lock className="h-[15px] w-[15px] text-orange-600 dark:text-orange-300" />
+                          ) : (
+                            <LockOpen className="h-[15px] w-[15px]" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          className="wm-action"
+                          title={t(locale, "props.resetElement")}
+                          aria-label={t(locale, "props.resetElement")}
+                          onClick={() =>
+                            sendExtensionMessage({
+                              type: "RESET_ELEMENT",
+                              target: "selected-element",
+                            })
+                          }
+                        >
+                          <RotateCcw className="h-[15px] w-[15px]" />
+                        </button>
+                        <button
+                          type="button"
+                          className="wm-action text-red-600! hover:bg-red-500/12! dark:text-red-300!"
+                          title="Delete"
+                          aria-label="Delete"
+                          onClick={() =>
+                            applyOps(
+                              [
+                                {
+                                  type: "removeElement",
+                                  target: "selected-element",
+                                  softHide: false,
+                                },
+                              ],
+                              "Delete element",
+                            )
+                          }
+                        >
+                          <Trash2 className="h-[15px] w-[15px]" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="wm-muted mt-1 flex flex-wrap gap-x-1">
+                      {sel.breadcrumbs.map((b, i) => (
+                        <button
+                          key={b.editorId}
+                          type="button"
+                          title={b.selector}
+                          onClick={() => void selectTarget(b.editorId)}
+                          className="wm-focus rounded hover:text-blue-600 dark:hover:text-blue-300"
+                        >
+                          {i > 0 ? "› " : ""}
+                          {b.tagName}
+                        </button>
+                      ))}
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-1 text-[10px] text-zinc-500">
-                    {sel.breadcrumbs.map((b, i) => (
+
+                  <div
+                    role="tablist"
+                    aria-label="Design sections"
+                    className="wm-seg shrink-0"
+                    style={{ "--seg": "var(--brand-violet)" } as React.CSSProperties}
+                  >
+                    {designTabs.map(({ id, label }) => (
                       <button
-                        key={b.editorId}
+                        key={id}
                         type="button"
-                        onClick={async () => {
-                          const r = await sendExtensionMessage<EditorRemoteState>({
-                            type: "SELECT_ELEMENT",
-                            target: b.editorId,
-                          });
-                          if (r.ok && r.data) store.setEditorState(r.data);
-                        }}
-                        className="hover:text-blue-500 cursor-pointer"
+                        role="tab"
+                        aria-selected={designTab === id}
+                        onClick={() => setDesignTab(id)}
                       >
-                        {i > 0 ? "› " : ""}{b.tagName}
+                        {label}
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {/* 1. Content */}
-                <WmCollapsibleSection title={t(locale, "props.content")}>
-                  <textarea
-                    rows={2}
-                    defaultValue={sel.textContent}
-                    key={`txt-${sel.editorId}-${sel.textContent}`}
-                    onBlur={(e) => {
-                      if (e.target.value !== sel.textContent) {
-                        applyOps(
-                          [
-                            {
-                              type: "setText",
-                              target: "selected-element",
-                              text: e.target.value,
-                              preserveNestedMarkup: true,
-                            },
-                          ],
-                          "Update element text",
-                        );
-                      }
-                    }}
-                    className="w-full px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
-                  />
-                  {sel.tagName === "img" && (
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <input
-                        placeholder="Image URL"
-                        defaultValue={sel.attributes["src"] ?? ""}
-                        onBlur={(e) =>
-                          applyOps(
-                            [{ type: "replaceImage", target: "selected-element", src: e.target.value }],
-                            "Replace image src",
-                          )
-                        }
-                        className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
-                      />
-                      <input
-                        placeholder="Alt text"
-                        defaultValue={sel.attributes["alt"] ?? ""}
-                        onBlur={(e) =>
-                          applyOps(
-                            [{ type: "setAttribute", target: "selected-element", attributes: { alt: e.target.value } }],
-                            "Update image alt",
-                          )
-                        }
-                        className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
-                      />
-                    </div>
-                  )}
-                  <div className="flex flex-wrap gap-1">
-                    <WmButton
-                      size="xs"
-                      onClick={() =>
-                        applyOps(
-                          [
-                            {
-                              type: "setStyle",
-                              target: "selected-element",
-                              properties: { display: "inline-flex", "align-items": "center", gap: "8px" },
-                              important: false,
-                            },
-                            {
-                              type: "insertIcon",
-                              target: "selected-element",
-                              position: "inside-end",
-                              icon: "arrow-right",
-                              size: 16,
-                              strokeWidth: 2,
-                              ariaHidden: true,
-                            },
-                          ],
-                          "Add arrow icon",
-                        )
-                      }
-                    >
-                      + Arrow Icon
-                    </WmButton>
-                    <WmButton
-                      size="xs"
-                      onClick={() =>
-                        applyOps(
-                          [{ type: "duplicateElement", target: "selected-element", position: "after" }],
-                          "Duplicate element",
-                        )
-                      }
-                    >
-                      Duplicate
-                    </WmButton>
-                    <WmButton
-                      size="xs"
-                      variant="danger"
-                      onClick={() =>
-                        applyOps(
-                          [{ type: "removeElement", target: "selected-element", softHide: false }],
-                          "Delete element",
-                        )
-                      }
-                    >
-                      Delete
-                    </WmButton>
-                  </div>
-                </WmCollapsibleSection>
+                {activeBreakpoint !== "global" && (
+                  <p className="tone-green wm-card px-3 py-2 text-[11.5px] font-medium">
+                    Style changes apply to {activeBreakpoint.replace("-", " ")}px only
+                  </p>
+                )}
 
-                {/* 2. Layout */}
-                <WmCollapsibleSection title={t(locale, "props.layout")} defaultOpen={false}>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(["display", "flex-direction", "justify-content", "align-items", "gap", "overflow"] as const).map(
-                      (prop) => (
-                        <label key={prop} className="space-y-0.5">
-                          <span className="text-[10px] text-zinc-500">{prop}</span>
-                          <input
-                            defaultValue={sel.computedStyles[prop] ?? ""}
-                            key={`${sel.editorId}-${prop}-${sel.computedStyles[prop]}`}
-                            onBlur={(e) => setStyleProp(prop, e.target.value)}
-                            className="w-full px-1.5 py-1 text-[11px] rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
+                <div className="wm-columns" key={designTab}>
+                  {designTab === "content" && (
+                    <>
+                      {sel.tagName !== "img" && (
+                        <Card title="Text" Icon={Type} tone="blue" defaultOpen>
+                          <textarea
+                            rows={3}
+                            aria-label={t(locale, "props.content")}
+                            defaultValue={sel.textContent}
+                            key={`txt-${sel.editorId}-${sel.textContent}`}
+                            onBlur={(e) => {
+                              if (e.target.value !== sel.textContent) {
+                                applyOps(
+                                  [
+                                    {
+                                      type: "setText",
+                                      target: "selected-element",
+                                      text: e.target.value,
+                                      preserveNestedMarkup: true,
+                                    },
+                                  ],
+                                  "Update element text",
+                                );
+                              }
+                            }}
+                            className="wm-input"
                           />
-                        </label>
-                      ),
-                    )}
-                  </div>
-                </WmCollapsibleSection>
-
-                {/* 3. Dimensions */}
-                <WmCollapsibleSection title={t(locale, "props.dimensions")} defaultOpen={false}>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(["width", "height", "min-width", "max-width", "min-height", "max-height"] as const).map(
-                      (prop) => (
-                        <label key={prop} className="space-y-0.5">
-                          <span className="text-[10px] text-zinc-500">{prop}</span>
-                          <input
-                            defaultValue={sel.computedStyles[prop] ?? ""}
-                            key={`${sel.editorId}-${prop}-${sel.computedStyles[prop]}`}
-                            onBlur={(e) => setStyleProp(prop, e.target.value)}
-                            className="w-full px-1.5 py-1 text-[11px] rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
-                          />
-                        </label>
-                      ),
-                    )}
-                  </div>
-                </WmCollapsibleSection>
-
-                {/* 4. Typography */}
-                <WmCollapsibleSection title={t(locale, "props.typography")}>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(["font-size", "font-weight", "line-height", "letter-spacing", "text-align", "font-family"] as const).map(
-                      (prop) => (
-                        <label key={prop} className="space-y-0.5">
-                          <span className="text-[10px] text-zinc-500">{prop}</span>
-                          <input
-                            defaultValue={sel.computedStyles[prop] ?? ""}
-                            key={`${sel.editorId}-${prop}-${sel.computedStyles[prop]}`}
-                            onBlur={(e) => setStyleProp(prop, e.target.value)}
-                            className="w-full px-1.5 py-1 text-[11px] rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
-                          />
-                        </label>
-                      ),
-                    )}
-                  </div>
-                </WmCollapsibleSection>
-
-                {/* 5. Spacing */}
-                <WmCollapsibleSection title={t(locale, "props.spacing")}>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(["padding-top", "padding-right", "padding-bottom", "padding-left", "margin-top", "margin-right", "margin-bottom", "margin-left"] as const).map(
-                      (prop) => (
-                        <label key={prop} className="space-y-0.5">
-                          <span className="text-[10px] text-zinc-500">{prop}</span>
-                          <input
-                            defaultValue={sel.computedStyles[prop] ?? ""}
-                            key={`${sel.editorId}-${prop}-${sel.computedStyles[prop]}`}
-                            onBlur={(e) => setStyleProp(prop, e.target.value)}
-                            className="w-full px-1.5 py-1 text-[11px] rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
-                          />
-                        </label>
-                      ),
-                    )}
-                  </div>
-                </WmCollapsibleSection>
-
-                {/* 6. Colors & Background */}
-                <WmCollapsibleSection title={`${t(locale, "props.colors")} & ${t(locale, "props.background")}`}>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(["color", "background-color", "background-image", "opacity"] as const).map((prop) => (
-                      <label key={prop} className="space-y-0.5">
-                        <span className="text-[10px] text-zinc-500">{prop}</span>
-                        <input
-                          defaultValue={sel.computedStyles[prop] ?? ""}
-                          key={`${sel.editorId}-${prop}-${sel.computedStyles[prop]}`}
-                          onBlur={(e) => setStyleProp(prop, e.target.value)}
-                          className="w-full px-1.5 py-1 text-[11px] rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </WmCollapsibleSection>
-
-                {/* 7. Border & Effects */}
-                <WmCollapsibleSection title={`${t(locale, "props.border")} & ${t(locale, "props.effects")}`} defaultOpen={false}>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(["border", "border-radius", "box-shadow", "filter"] as const).map((prop) => (
-                      <label key={prop} className="space-y-0.5">
-                        <span className="text-[10px] text-zinc-500">{prop}</span>
-                        <input
-                          defaultValue={sel.computedStyles[prop] ?? ""}
-                          key={`${sel.editorId}-${prop}-${sel.computedStyles[prop]}`}
-                          onBlur={(e) => setStyleProp(prop, e.target.value)}
-                          className="w-full px-1.5 py-1 text-[11px] rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </WmCollapsibleSection>
-
-                {/* 8. Position & Transform */}
-                <WmCollapsibleSection title={`${t(locale, "props.position")} & ${t(locale, "props.transform")}`} defaultOpen={false}>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(["position", "top", "left", "z-index", "transform", "transform-origin"] as const).map((prop) => (
-                      <label key={prop} className="space-y-0.5">
-                        <span className="text-[10px] text-zinc-500">{prop}</span>
-                        <input
-                          defaultValue={sel.computedStyles[prop] ?? ""}
-                          key={`${sel.editorId}-${prop}-${sel.computedStyles[prop]}`}
-                          onBlur={(e) => setStyleProp(prop, e.target.value)}
-                          className="w-full px-1.5 py-1 text-[11px] rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </WmCollapsibleSection>
-
-                {/* 9. Animation */}
-                <WmCollapsibleSection title={t(locale, "props.animation")} defaultOpen={false}>
-                  <div className="flex flex-wrap gap-1">
-                    {(["fade-in", "slide-up", "scale-in", "hover-lift", "scroll-reveal", "sticky"] as const).map(
-                      (preset) => (
-                        <WmButton
-                          key={preset}
-                          size="xs"
-                          onClick={() =>
-                            applyOps(
+                        </Card>
+                      )}
+                      <Card
+                        title={t(locale, "props.image")}
+                        Icon={ImageIcon}
+                        tone="violet"
+                        defaultOpen
+                      >
+                        <ImageEditor
+                          key={sel.editorId}
+                          sel={sel}
+                          pageUrl={editor.url}
+                          pageTitle={editor.title}
+                          gateway={
+                            !store.privacy.localOnlyMode && imageGateway.normalized
+                              ? {
+                                  url: imageGateway.normalized,
+                                  token: store.aiGatewayToken.trim() || undefined,
+                                }
+                              : null
+                          }
+                          onReplace={(src, label) =>
+                            applyOps([{ type: "replaceImage", target: sel.editorId, src }], label)
+                          }
+                          onAltChange={(alt) =>
+                            void applyOps(
                               [
                                 {
-                                  type: "addAnimation",
+                                  type: "setAttribute",
                                   target: "selected-element",
-                                  preset,
-                                  durationMs: 450,
-                                  delayMs: 0,
-                                  easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-                                  iterations: 1,
-                                  direction: "normal",
-                                  fillMode: "both",
-                                  trigger: preset === "scroll-reveal" ? "scroll" : preset === "hover-lift" ? "hover" : "load",
-                                  respectReducedMotion: true,
+                                  attributes: { alt },
                                 },
                               ],
-                              `Add ${preset} animation`,
+                              "Update image alt",
                             )
                           }
-                        >
-                          {preset}
-                        </WmButton>
-                      ),
-                    )}
-                  </div>
-                </WmCollapsibleSection>
+                        />
+                      </Card>
+                    </>
+                  )}
 
-                {/* 10. Accessibility */}
-                <WmCollapsibleSection title={t(locale, "props.accessibility")} defaultOpen={false}>
-                  <div className="text-[11px] space-y-1">
-                    <div>Role: <span className="font-mono">{sel.accessibility.role ?? "implicit"}</span></div>
-                    <div>Focusable: <span className="font-mono">{String(sel.accessibility.focusable)}</span></div>
-                    {sel.accessibility.warnings.length > 0 ? (
-                      sel.accessibility.warnings.map((w, i) => (
-                        <div key={i} className="text-amber-600 dark:text-amber-400">⚠ {w}</div>
-                      ))
-                    ) : (
-                      <div className="text-emerald-600 dark:text-emerald-400">No immediate accessibility issues</div>
-                    )}
-                  </div>
-                </WmCollapsibleSection>
+                  {designTab === "style" && (
+                    <>
+                      <Card
+                        title={t(locale, "props.typography")}
+                        Icon={Type}
+                        tone="blue"
+                        defaultOpen
+                      >
+                        <StyleGrid
+                          props={[
+                            "font-family",
+                            "font-weight",
+                            "font-size",
+                            "line-height",
+                            "letter-spacing",
+                            "text-align",
+                          ]}
+                          styles={sel.computedStyles}
+                          onCommit={setStyleProp}
+                        />
+                      </Card>
+                      <Card
+                        title={t(locale, "props.colors")}
+                        Icon={Palette}
+                        tone="pink"
+                        defaultOpen
+                      >
+                        <StyleGrid
+                          props={["color", "background-color", "background-image", "opacity"]}
+                          styles={sel.computedStyles}
+                          onCommit={setStyleProp}
+                        />
+                      </Card>
+                      <Card
+                        title={t(locale, "props.spacing")}
+                        Icon={Ruler}
+                        tone="green"
+                        defaultOpen
+                      >
+                        <SpacingRow
+                          name="padding"
+                          styles={sel.computedStyles}
+                          onCommit={setStyles}
+                        />
+                        <SpacingRow
+                          name="margin"
+                          styles={sel.computedStyles}
+                          onCommit={setStyles}
+                        />
+                      </Card>
+                      <Card
+                        title={t(locale, "props.border")}
+                        Icon={Square}
+                        tone="violet"
+                        defaultOpen={false}
+                      >
+                        <StyleGrid
+                          props={["border", "border-radius"]}
+                          styles={sel.computedStyles}
+                          onCommit={setStyleProp}
+                        />
+                      </Card>
+                      <Card
+                        title={t(locale, "props.effects")}
+                        Icon={WandSparkles}
+                        tone="orange"
+                        defaultOpen={false}
+                      >
+                        <StyleGrid
+                          props={["box-shadow", "filter"]}
+                          styles={sel.computedStyles}
+                          onCommit={setStyleProp}
+                        />
+                      </Card>
+                    </>
+                  )}
 
-                {/* 11. Advanced CSS */}
-                <WmCollapsibleSection title={t(locale, "props.advancedCss")} defaultOpen={false}>
-                  <div className="flex gap-1">
-                    <input
-                      value={customCssProp}
-                      onChange={(e) => setCustomCssProp(e.target.value)}
-                      placeholder="property"
-                      className="w-1/2 px-1.5 py-1 text-[11px] rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
-                    />
-                    <input
-                      value={customCssVal}
-                      onChange={(e) => setCustomCssVal(e.target.value)}
-                      placeholder="value"
-                      className="w-1/2 px-1.5 py-1 text-[11px] rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
-                    />
-                  </div>
-                  <WmButton
-                    size="xs"
-                    variant="primary"
-                    onClick={() => {
-                      if (!customCssProp.trim() || !customCssVal.trim()) return;
-                      setStyleProp(customCssProp.trim(), customCssVal.trim());
-                      setCustomCssProp("");
-                      setCustomCssVal("");
-                    }}
-                  >
-                    Apply Declaration
-                  </WmButton>
-                </WmCollapsibleSection>
-              </>
-            )}
-          </div>
-        )}
+                  {designTab === "layout" && (
+                    <>
+                      <Card
+                        title={t(locale, "props.layout")}
+                        Icon={LayoutGrid}
+                        tone="blue"
+                        defaultOpen
+                      >
+                        <StyleGrid
+                          props={[
+                            "display",
+                            "flex-direction",
+                            "justify-content",
+                            "align-items",
+                            "gap",
+                            "overflow",
+                          ]}
+                          styles={sel.computedStyles}
+                          onCommit={setStyleProp}
+                        />
+                      </Card>
+                      <Card
+                        title={t(locale, "props.dimensions")}
+                        Icon={Scaling}
+                        tone="cyan"
+                        defaultOpen
+                      >
+                        <StyleGrid
+                          props={[
+                            "width",
+                            "height",
+                            "min-width",
+                            "max-width",
+                            "min-height",
+                            "max-height",
+                          ]}
+                          styles={sel.computedStyles}
+                          onCommit={setStyleProp}
+                        />
+                      </Card>
+                      <Card
+                        title={t(locale, "props.position")}
+                        Icon={Move}
+                        tone="orange"
+                        defaultOpen={false}
+                      >
+                        <StyleGrid
+                          props={[
+                            "position",
+                            "z-index",
+                            "top",
+                            "left",
+                            "transform",
+                            "transform-origin",
+                          ]}
+                          styles={sel.computedStyles}
+                          onCommit={setStyleProp}
+                        />
+                      </Card>
+                    </>
+                  )}
 
-        {/* AI ASSISTANT TAB */}
-        {activeTab === "ai" && (
-          <div className="flex flex-col h-full p-3 space-y-2.5">
-            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-              <select
-                aria-label="AI Provider"
-                value={store.modelConfig.provider}
-                onChange={(e) => {
-                  const nextProvider = e.target.value as typeof store.modelConfig.provider;
-                  const defaultModelByProvider: Record<typeof nextProvider, string> = {
-                    gemini: "auto",
-                    openai: "gpt-4.1-mini",
-                    anthropic: "claude-3-5-sonnet-latest",
-                    "openai-compatible": "gpt-4.1-mini",
-                    ollama: "llama3.2",
-                  };
-                  store.setModelConfig({
-                    provider: nextProvider,
-                    model: defaultModelByProvider[nextProvider],
-                  });
-                }}
-                className="px-2 py-1 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
-              >
-                <option value="gemini">Google Gemini</option>
-                <option value="openai">OpenAI</option>
-                <option value="anthropic">Anthropic</option>
-                <option value="openai-compatible">OpenAI-Compatible</option>
-                <option value="ollama">Local Ollama</option>
-              </select>
-              <select
-                aria-label="Context Scope"
-                value={store.aiScope}
-                onChange={(e) => store.setAiScope(e.target.value as typeof store.aiScope)}
-                className="px-2 py-1 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
-              >
-                <option value="selected-element">Selected Element</option>
-                <option value="current-section">Current Section</option>
-                <option value="current-viewport">Current Viewport</option>
-                <option value="current-page">Current Page</option>
-              </select>
-            </div>
-
-            {store.modelConfig.provider === "gemini" ? (
-              <select
-                aria-label="Gemini Model"
-                value={store.modelConfig.model}
-                onChange={(e) => store.setModelConfig({ model: e.target.value })}
-                className="w-full px-2 py-1 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px]"
-              >
-                <option value="auto">Auto (Hydrogen → Helium → 3.8 Flash → 3.5 Flash Lite)</option>
-                <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Best UI + Fast)</option>
-                <option value="gemini-helium">Gemini Helium (Deep Redesign)</option>
-                <option value="gemini-3.8-flash">Gemini 3.8 Flash (Smart + Fast)</option>
-                <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (High Quota 500/day)</option>
-                <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite (High Quota 500/day)</option>
-                <option value="gemini-3-flash-preview">Gemini 3 Flash</option>
-              </select>
-            ) : (
-              <input
-                aria-label="AI Model"
-                value={store.modelConfig.model}
-                onChange={(e) => store.setModelConfig({ model: e.target.value })}
-                placeholder="Model ID"
-                className="w-full px-2 py-1 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-mono"
-              />
-            )}
-
-            <div className="flex items-center justify-between text-[10px] text-zinc-500">
-              <span>{t(locale, "ai.contextUsage")}: {contextTokens.used}/{contextTokens.budget} tokens</span>
-              <button type="button" onClick={() => store.clearChat()} className="hover:underline cursor-pointer">
-                {t(locale, "ai.clear")}
-              </button>
-            </div>
-
-            {store.privacy.localOnlyMode && (
-              <div className="p-2 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 text-[11px]">
-                {t(locale, "ai.localOnly")}
-              </div>
-            )}
-
-            <div className="flex-1 overflow-y-auto space-y-2 min-h-[180px]">
-              {store.chat.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`p-2 rounded-md text-xs space-y-1.5 ${
-                    msg.role === "user"
-                      ? "bg-blue-600/10 border border-blue-500/20 ml-4"
-                      : "bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 mr-2"
-                  }`}
-                >
-                  <div className="whitespace-pre-wrap">{msg.content}</div>
-                  {msg.plan &&
-                    msg.status === "ready" &&
-                    !msg.plan.requiresClarification &&
-                    msg.plan.operations.length > 0 && (
-                      <div className="flex items-center gap-1.5 pt-1">
-                        <WmButton
-                          size="xs"
-                          variant="primary"
-                          onClick={async () => {
-                            const res = await sendExtensionMessage<{ state: EditorRemoteState }>({
-                              type: "COMMIT_PREVIEW",
-                            });
-                            if (res.ok && res.data?.state) store.setEditorState(res.data.state);
-                            store.updateChatEntry(msg.id, { status: "applied" });
+                  {designTab === "advanced" && (
+                    <>
+                      <Card
+                        title={t(locale, "props.advancedCss")}
+                        Icon={Braces}
+                        tone="violet"
+                        defaultOpen
+                      >
+                        <form
+                          className="space-y-2.5"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (!customCssProp.trim() || !customCssVal.trim()) return;
+                            setStyleProp(customCssProp.trim(), customCssVal.trim());
+                            setCustomCssProp("");
+                            setCustomCssVal("");
                           }}
                         >
-                          {t(locale, "ai.apply")}
-                        </WmButton>
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <input
+                              value={customCssProp}
+                              onChange={(e) => setCustomCssProp(e.target.value)}
+                              placeholder="property"
+                              aria-label="CSS property"
+                              className="wm-input"
+                            />
+                            <input
+                              value={customCssVal}
+                              onChange={(e) => setCustomCssVal(e.target.value)}
+                              placeholder="value"
+                              aria-label="CSS value"
+                              className="wm-input"
+                            />
+                          </div>
+                          <WmButton type="submit" size="xs" variant="primary">
+                            Apply
+                          </WmButton>
+                        </form>
+                      </Card>
+                      <Card
+                        title={t(locale, "props.accessibility")}
+                        Icon={Accessibility}
+                        tone="green"
+                        defaultOpen
+                      >
+                        <dl className="grid grid-cols-2 gap-2.5">
+                          <div>
+                            <dt className="wm-label">Role</dt>
+                            <dd className="font-mono text-xs">
+                              {sel.accessibility.role ?? "implicit"}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="wm-label">Focusable</dt>
+                            <dd className="font-mono text-xs">
+                              {sel.accessibility.focusable ? "yes" : "no"}
+                            </dd>
+                          </div>
+                        </dl>
+                        {sel.accessibility.warnings.length > 0 ? (
+                          sel.accessibility.warnings.map((w, i) => (
+                            <p
+                              key={i}
+                              className="flex gap-1.5 text-[11.5px] leading-snug text-orange-800 dark:text-orange-200"
+                            >
+                              <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" /> {w}
+                            </p>
+                          ))
+                        ) : (
+                          <p className="flex gap-1.5 text-[11.5px] text-emerald-800 dark:text-emerald-300">
+                            <Check className="h-3.5 w-3.5 shrink-0" /> No problems found
+                          </p>
+                        )}
+                      </Card>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+
+          {activeTab === "animate" &&
+            (!sel ? (
+              noSelection
+            ) : (
+              <Card title={t(locale, "props.animation")} Icon={Zap} tone="orange">
+                <p className="wm-muted">
+                  Adds motion to the selected {sel.tagName}. Visitors who prefer less motion will
+                  not see it.
+                </p>
+                <div className="wm-tiles">
+                  {ANIMATIONS.map(({ preset, label, Icon, trigger }) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      className="wm-tile"
+                      onClick={() =>
+                        applyOps(
+                          [
+                            {
+                              type: "addAnimation",
+                              target: "selected-element",
+                              preset,
+                              durationMs: 450,
+                              delayMs: 0,
+                              easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+                              iterations: 1,
+                              direction: "normal",
+                              fillMode: "both",
+                              trigger,
+                              respectReducedMotion: true,
+                            },
+                          ],
+                          `Add ${preset} animation`,
+                        )
+                      }
+                    >
+                      <Icon className="h-[18px] w-[18px]" />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </Card>
+            ))}
+
+          {activeTab === "ai" && (
+            <div className="flex h-full flex-col gap-2.5">
+              {store.chat.length > 0 && (
+                <div className="wm-muted flex items-center justify-between px-1">
+                  <span>
+                    {t(locale, "ai.contextUsage")}: {contextTokens.used}/{contextTokens.budget}{" "}
+                    tokens
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => store.clearChat()}
+                    className="wm-focus rounded font-medium hover:underline"
+                  >
+                    {t(locale, "ai.clear")}
+                  </button>
+                </div>
+              )}
+
+              {store.privacy.localOnlyMode && (
+                <div className="wm-card tone-orange px-3 py-2 text-[11.5px]">
+                  {t(locale, "ai.localOnly")}
+                </div>
+              )}
+
+              <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto">
+                {store.chat.length === 0 && (
+                  <div className="space-y-4 px-1 pt-3">
+                    <div className="tone-violet flex items-center gap-3">
+                      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-linear-135 from-blue-600 to-violet-600 text-white shadow-lg shadow-violet-600/25">
+                        <Sparkles className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <h2 className="text-[15px] font-bold leading-tight">What should change?</h2>
+                        <p className="wm-muted mt-0.5">
+                          {sel
+                            ? `Working on the selected ${sel.tagName}`
+                            : "Select an element on the page first"}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      {AI_SUGGESTIONS.map(({ text, Icon, tone }) => (
+                        <button
+                          key={text}
+                          type="button"
+                          onClick={() => setAiInput(text)}
+                          className={`wm-card wm-focus tone-${tone} flex w-full items-center gap-2.5 p-2.5 text-left text-xs font-medium leading-snug`}
+                        >
+                          <span className="wm-chip">
+                            <Icon className="h-4 w-4" />
+                          </span>
+                          {text}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {store.chat.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`w-fit max-w-[92%] space-y-2 rounded-2xl px-3 py-2.5 text-xs leading-relaxed ${
+                      msg.role === "user"
+                        ? "ml-auto rounded-br-md bg-linear-135 from-blue-600 to-indigo-600 text-white"
+                        : "rounded-bl-md border border-(--line) bg-(--card)"
+                    }`}
+                  >
+                    <div className="whitespace-pre-wrap">{msg.content}</div>
+                    {msg.plan &&
+                      msg.status === "ready" &&
+                      !msg.plan.requiresClarification &&
+                      msg.plan.operations.length > 0 && (
+                        <div className="flex items-center gap-1.5 pt-1">
+                          <WmButton
+                            size="xs"
+                            variant="primary"
+                            onClick={async () => {
+                              const res = await sendExtensionMessage<{ state: EditorRemoteState }>({
+                                type: "COMMIT_PREVIEW",
+                              });
+                              if (res.ok && res.data?.state) store.setEditorState(res.data.state);
+                              // Not ok means the preview was already undone on the page
+                              store.updateChatEntry(msg.id, {
+                                status: res.ok ? "applied" : "rejected",
+                              });
+                            }}
+                          >
+                            {t(locale, "ai.apply")}
+                          </WmButton>
+                          <WmButton
+                            size="xs"
+                            variant="danger"
+                            onClick={async () => {
+                              const res = await sendExtensionMessage<EditorRemoteState>({
+                                type: "REJECT_PREVIEW",
+                              });
+                              if (res.ok && res.data) store.setEditorState(res.data);
+                              store.updateChatEntry(msg.id, { status: "rejected" });
+                            }}
+                          >
+                            {t(locale, "ai.reject")}
+                          </WmButton>
+                        </div>
+                      )}
+                    {msg.plan &&
+                      (msg.plan.requiresClarification || msg.plan.operations.length === 0) && (
+                        <WmBadge tone="info">Clarification needed</WmBadge>
+                      )}
+                    {msg.status === "applied" && (
+                      <div className="flex items-center gap-1.5 pt-1">
+                        <WmBadge tone="success">Applied</WmBadge>
                         <WmButton
                           size="xs"
-                          variant="danger"
+                          variant="secondary"
                           onClick={async () => {
                             const res = await sendExtensionMessage<EditorRemoteState>({
-                              type: "REJECT_PREVIEW",
+                              type: "UNDO",
                             });
                             if (res.ok && res.data) store.setEditorState(res.data);
-                            store.updateChatEntry(msg.id, { status: "rejected" });
                           }}
                         >
-                          {t(locale, "ai.reject")}
+                          {t(locale, "ai.undoAi")}
                         </WmButton>
                       </div>
                     )}
-                  {msg.plan && (msg.plan.requiresClarification || msg.plan.operations.length === 0) && (
-                    <WmBadge tone="info">Clarification needed</WmBadge>
-                  )}
-                  {msg.status === "applied" && (
-                    <div className="flex items-center gap-1.5 pt-1">
-                      <WmBadge tone="success">Applied</WmBadge>
-                      <WmButton
-                        size="xs"
-                        variant="secondary"
-                        onClick={async () => {
-                          const res = await sendExtensionMessage<EditorRemoteState>({ type: "UNDO" });
-                          if (res.ok && res.data) store.setEditorState(res.data);
-                        }}
-                      >
-                        {t(locale, "ai.undoAi")}
-                      </WmButton>
-                    </div>
-                  )}
-                  {msg.status === "rejected" && <WmBadge tone="neutral">Rejected</WmBadge>}
-                </div>
-              ))}
-            </div>
+                    {msg.status === "rejected" && <WmBadge tone="neutral">Rejected</WmBadge>}
+                  </div>
+                ))}
+              </div>
 
-            <div className="space-y-1.5 pt-1 border-t border-zinc-200 dark:border-zinc-800">
-              <textarea
-                rows={2}
-                value={aiInput}
-                onChange={(e) => setAiInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    handleAiSubmit();
-                  }
-                }}
-                placeholder={t(locale, "ai.placeholder")}
-                className="w-full px-2.5 py-1.5 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
-              />
-              <div className="flex items-center justify-between gap-1.5">
-                <WmButton
-                  size="xs"
-                  variant={voiceActive ? "danger" : "secondary"}
-                  onClick={startVoiceInput}
-                  title={t(locale, "ai.voiceStart")}
-                >
-                  {voiceActive ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                  <span>{voiceActive ? t(locale, "ai.voiceStop") : t(locale, "ai.voiceStart")}</span>
-                </WmButton>
-                <div className="flex items-center gap-1">
-                  {aiBusy && (
+              <div className="wm-card tone-violet shrink-0 space-y-2 p-2.5">
+                <textarea
+                  rows={3}
+                  value={aiInput}
+                  onChange={(e) => setAiInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handleAiSubmit();
+                    }
+                  }}
+                  aria-label={t(locale, "ai.placeholder")}
+                  placeholder={t(locale, "ai.placeholder")}
+                  className="wm-input"
+                />
+                <div className="flex items-center gap-1.5">
+                  <WmButton
+                    size="xs"
+                    className="w-8 px-0!"
+                    variant={voiceActive ? "danger" : "secondary"}
+                    onClick={startVoiceInput}
+                    title={t(locale, voiceActive ? "ai.voiceStop" : "ai.voiceStart")}
+                    aria-label={t(locale, voiceActive ? "ai.voiceStop" : "ai.voiceStart")}
+                  >
+                    {voiceActive ? (
+                      <MicOff className="h-3.5 w-3.5" />
+                    ) : (
+                      <Mic className="h-3.5 w-3.5" />
+                    )}
+                  </WmButton>
+                  <select
+                    aria-label="Context Scope"
+                    value={store.aiScope}
+                    onChange={(e) => store.setAiScope(e.target.value as typeof store.aiScope)}
+                    className="wm-input flex-1"
+                  >
+                    <option value="selected-element">Element</option>
+                    <option value="current-section">Section</option>
+                    <option value="current-viewport">Viewport</option>
+                    <option value="current-page">Page</option>
+                  </select>
+                  {aiBusy ? (
                     <WmButton size="xs" variant="danger" onClick={() => abortRef.current?.abort()}>
                       {t(locale, "ai.cancel")}
                     </WmButton>
+                  ) : (
+                    <WmButton size="xs" variant="primary" onClick={() => handleAiSubmit()}>
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {t(locale, "ai.send")}
+                    </WmButton>
                   )}
-                  <WmButton size="xs" variant="primary" disabled={aiBusy} onClick={() => handleAiSubmit()}>
-                    <Send className="w-3 h-3" />
-                    <span>{t(locale, "ai.send")}</span>
-                  </WmButton>
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* ADD ELEMENT & SECTION BUILDER TAB */}
-        {activeTab === "components" && (
-          <div className="p-3 space-y-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-medium">Insert Position</span>
-              <select
-                value={insertPos}
-                onChange={(e) => setInsertPos(e.target.value as typeof insertPos)}
-                className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
-              >
-                <option value="before">Before Selected</option>
-                <option value="after">After Selected</option>
-                <option value="inside-end">Inside Selected</option>
-                <option value="section-end">End of Section</option>
-              </select>
+          {activeTab === "components" && (
+            <div className="space-y-2.5">
+              <label className="wm-card tone-slate flex items-center gap-3 p-2.5">
+                <span className="wm-label shrink-0">Insert</span>
+                <select
+                  value={insertPos}
+                  onChange={(e) => setInsertPos(e.target.value as typeof insertPos)}
+                  className="wm-input"
+                >
+                  <option value="before">Before selected</option>
+                  <option value="after">After selected</option>
+                  <option value="inside-end">Inside selected</option>
+                  <option value="section-end">End of section</option>
+                </select>
+              </label>
+
+              <Card title="Elements" Icon={BoxSelect} tone="blue" defaultOpen>
+                <div className="wm-tiles">
+                  {ELEMENT_CATALOG.map(({ type, label, Icon }) => (
+                    <button
+                      key={type}
+                      type="button"
+                      className="wm-tile"
+                      onClick={() =>
+                        applyOps(
+                          [
+                            {
+                              type: "insertElement",
+                              target: editor.selected ? "selected-element" : "document-body",
+                              position: editor.selected ? insertPos : "inside-end",
+                              elementType: type,
+                              attributes: {},
+                              styles: {},
+                            },
+                          ],
+                          `Insert ${label}`,
+                        )
+                      }
+                    >
+                      <Icon className="h-[18px] w-[18px]" />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </Card>
+
+              <Card title="Sections" Icon={PanelsTopLeft} tone="violet" defaultOpen>
+                <div className="wm-tiles">
+                  {SECTION_CATALOG.map(({ type, label, Icon }) => (
+                    <button
+                      key={type}
+                      type="button"
+                      className="wm-tile"
+                      onClick={() =>
+                        applyOps(
+                          [
+                            {
+                              type: "insertSection",
+                              target: editor.selected ? "selected-section" : "document-body",
+                              position: editor.selected ? insertPos : "inside-end",
+                              sectionType: type,
+                              matchDesignSystem: true,
+                              isVisualMockup: type === "newsletter" || type === "contact",
+                            },
+                          ],
+                          `Insert ${type} section`,
+                        )
+                      }
+                    >
+                      <Icon className="h-[18px] w-[18px]" />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </Card>
             </div>
+          )}
 
-            <div className="space-y-1.5">
-              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                Elements ({ELEMENT_CATALOG.length})
-              </h2>
-              <div className="grid grid-cols-2 gap-1.5">
-                {ELEMENT_CATALOG.map((item) => (
-                  <WmButton
-                    key={item.type}
-                    size="xs"
-                    className="justify-start"
-                    onClick={() =>
-                      applyOps(
-                        [
-                          {
-                            type: "insertElement",
-                            target: editor.selected ? "selected-element" : "document-body",
-                            position: editor.selected ? insertPos : "inside-end",
-                            elementType: item.type,
-                            attributes: {},
-                            styles: {},
-                          },
-                        ],
-                        `Insert ${item.label}`,
-                      )
-                    }
-                  >
-                    + {item.label}
-                  </WmButton>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                Design-Matched Sections ({SECTION_CATALOG.length})
-              </h2>
-              <div className="grid grid-cols-2 gap-1.5">
-                {SECTION_CATALOG.map((sec) => (
-                  <WmButton
-                    key={sec}
-                    size="xs"
-                    className="justify-start capitalize"
-                    onClick={() =>
-                      applyOps(
-                        [
-                          {
-                            type: "insertSection",
-                            target: editor.selected ? "selected-section" : "document-body",
-                            position: editor.selected ? insertPos : "inside-end",
-                            sectionType: sec,
-                            matchDesignSystem: true,
-                            isVisualMockup: sec === "newsletter" || sec === "contact",
-                          },
-                        ],
-                        `Insert ${sec} section`,
-                      )
-                    }
-                  >
-                    + {sec.replace("-", " ")}
-                  </WmButton>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* RESPONSIVE TAB */}
-        {activeTab === "responsive" && (
-          <div className="p-3 space-y-3">
-            <h2 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-              Breakpoint & Device Audit
-            </h2>
-            <div className="grid grid-cols-2 gap-1.5">
-              {VIEWPORT_PRESETS.filter((p) => p.id !== "custom").map((preset) => (
+          {activeTab === "layers" && (
+            <div className="space-y-2.5">
+              <div className="flex gap-1.5">
+                <input
+                  value={layerQuery}
+                  onChange={(e) => setLayerQuery(e.target.value)}
+                  aria-label={t(locale, "layers.searchPlaceholder")}
+                  placeholder={t(locale, "layers.searchPlaceholder")}
+                  className="wm-input"
+                />
                 <WmButton
-                  key={preset.id}
                   size="xs"
-                  variant={activeBreakpoint === preset.id ? "primary" : "secondary"}
+                  className="w-8 shrink-0 px-0!"
+                  title="Refresh"
+                  aria-label="Refresh"
                   onClick={async () => {
-                    setActiveBreakpoint(preset.id);
-                    const res = await sendExtensionMessage<{
-                      issues: Array<{ selector: string; message: string }>;
-                    }>({
-                      type: "SET_BREAKPOINT",
-                      breakpoint: preset.id,
-                      customWidth: preset.width ?? undefined,
+                    const res = await sendExtensionMessage<LayerTreeNode>({
+                      type: "GET_DOM_TREE",
+                      maxDepth: 6,
                     });
-                    if (res.ok && res.data) setResponsiveIssues(res.data.issues);
+                    if (res.ok && res.data) store.setDomTree(res.data);
                   }}
                 >
-                  {preset.label}
+                  <RotateCcw className="h-3.5 w-3.5" />
                 </WmButton>
-              ))}
-            </div>
-            <p className="text-[11px] text-zinc-500">
-              Active rule scope: <strong>{activeBreakpoint}</strong>. Style edits made while a breakpoint is active generate scoped <code>@media</code> rules instead of overwriting global styles.
-            </p>
-            <div className="space-y-1">
-              <h3 className="text-[11px] font-semibold uppercase text-zinc-500">
-                Responsive Audit ({responsiveIssues.length})
-              </h3>
-              {responsiveIssues.length === 0 ? (
-                <p className="text-xs text-emerald-600 dark:text-emerald-400">No layout overflow or touch-target issues detected.</p>
+              </div>
+              {domTree ? (
+                <div className="wm-card tone-pink p-1.5">{renderLayerNode(domTree)}</div>
               ) : (
-                responsiveIssues.map((iss, idx) => (
-                  <div key={idx} className="p-2 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-[11px]">
-                    <span className="font-mono">{iss.selector}</span>: {iss.message}
-                  </div>
-                ))
+                <EmptyState
+                  Icon={Layers}
+                  tone="pink"
+                  title="No layers yet"
+                  text={t(locale, "layers.empty")}
+                />
               )}
             </div>
-          </div>
-        )}
+          )}
 
-        {/* REVISIONS & PROJECTS TAB */}
-        {activeTab === "revisions" && (
-          <div className="p-3 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[11px] font-semibold uppercase text-zinc-500">Projects & Revisions</h2>
-              <WmButton size="xs" variant="primary" onClick={saveCurrentRevision}>
-                Save Snapshot
-              </WmButton>
-            </div>
-            <div className="space-y-1.5">
-              {editor.history.transactions.length === 0 ? (
-                <p className="text-xs text-zinc-500">No edits recorded in this session yet.</p>
-              ) : (
-                editor.history.transactions.map((tx) => (
-                  <div key={tx.transactionId} className="p-2 rounded border border-zinc-200 dark:border-zinc-800 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-medium">{tx.label}</span>
-                      <WmBadge tone="info">{tx.source}</WmBadge>
+          {activeTab === "responsive" && (
+            <div className="max-w-xl space-y-2.5">
+              <Card title="Preview on a device" Icon={MonitorSmartphone} tone="green">
+                {DEVICE_GROUPS.map(({ label, Icon, tone, ids }) => (
+                  <div key={label} className={`tone-${tone} space-y-1.5`}>
+                    <span className="wm-label flex items-center gap-1.5">
+                      <Icon className="h-3.5 w-3.5 text-(--tone)" /> {label}
+                    </span>
+                    <div className="wm-seg">
+                      {ids.map((id) => (
+                        <button
+                          key={id}
+                          type="button"
+                          className="basis-0 tabular-nums"
+                          aria-label={`${label} ${id.split("-")[1]}px`}
+                          aria-pressed={activeBreakpoint === id}
+                          onClick={() => void previewDevice(id)}
+                        >
+                          {id.split("-")[1]}
+                        </button>
+                      ))}
                     </div>
-                    <div className="text-[10px] text-zinc-500 mt-0.5">
-                      {tx.operations.length} op(s) · {new Date(tx.timestamp).toLocaleTimeString()}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-            {revisions.length > 0 && (
-              <div className="space-y-1.5">
-                <h3 className="text-[11px] font-semibold uppercase text-zinc-500">Saved IndexedDB Revisions</h3>
-                {revisions.map((r) => (
-                  <div key={r.id} className="p-2 rounded border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs">
-                    <span>{r.name}</span>
-                    <WmBadge tone={r.status === "approved" ? "success" : "neutral"}>{r.status}</WmBadge>
                   </div>
                 ))}
-              </div>
-            )}
-            <WmButton
-              size="xs"
-              variant="danger"
-              onClick={() => sendExtensionMessage({ type: "RESET_PAGE" })}
-            >
-              {t(locale, "props.resetPage")}
-            </WmButton>
-          </div>
-        )}
-
-        {/* EXPORT TAB */}
-        {activeTab === "export" && (
-          <div className="p-3 space-y-2.5">
-            <div className="flex flex-wrap gap-1">
-              {EXPORT_FORMATS.map((f) => (
-                <WmButton
-                  key={f.id}
-                  size="xs"
-                  variant={exportFormat === f.id ? "primary" : "secondary"}
-                  onClick={() => runExport(f.id)}
-                >
-                  {f.label}
-                </WmButton>
-              ))}
-            </div>
-            {exportArtifact && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-[11px]">{exportArtifact.filename}</span>
-                    <WmBadge tone={exportArtifact.provenanceLabel === "verified-source-patch" ? "success" : "warn"}>
-                      {exportArtifact.provenanceLabel}
-                    </WmBadge>
-                  </div>
+                {activeBreakpoint !== "global" && (
                   <WmButton
                     size="xs"
-                    onClick={() => navigator.clipboard?.writeText(exportArtifact.content)}
+                    variant="primary"
+                    className="w-full"
+                    onClick={() => void previewDevice("global")}
                   >
-                    Copy
+                    Back to full width
                   </WmButton>
-                </div>
-                <pre className="p-2 rounded bg-zinc-950 text-zinc-200 text-[11px] font-mono overflow-x-auto max-h-80">
-                  {exportArtifact.content}
-                </pre>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* DIAGNOSTICS, PRIVACY & LOCAL BRIDGE TAB */}
-        {activeTab === "diagnostics" && (
-          <div className="p-3 space-y-3">
-            <div className="space-y-1.5">
-              <h2 className="text-[11px] font-semibold uppercase text-zinc-500">Privacy & AI Gateway</h2>
-              <label className="flex items-center justify-between text-xs">
-                <span>Local-Only Mode (No AI network calls)</span>
-                <input
-                  type="checkbox"
-                  checked={store.privacy.localOnlyMode}
-                  onChange={(e) => store.updatePrivacy({ localOnlyMode: e.target.checked })}
-                />
-              </label>
-              <label className="flex items-center justify-between text-xs">
-                <span>Allow Screenshot Sharing</span>
-                <input
-                  type="checkbox"
-                  checked={store.privacy.allowScreenshotSharing}
-                  onChange={(e) => store.updatePrivacy({ allowScreenshotSharing: e.target.checked })}
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-zinc-500">AI Gateway URL (saved across restarts)</span>
-                <input
-                  value={store.aiGatewayUrl}
-                  onChange={(e) => {
-                    store.setAiGatewayUrl(e.target.value);
-                    setGatewayStatus({ state: "idle", message: "" });
-                  }}
-                  placeholder="https://your-api.vercel.app or http://127.0.0.1:8787"
-                  className="w-full px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-zinc-500">
-                  Gateway Auth Token (optional Bearer token for Vercel)
-                </span>
-                <input
-                  type="password"
-                  value={store.aiGatewayToken}
-                  onChange={(e) => store.setAiGatewayToken(e.target.value)}
-                  placeholder="Optional BRIGHTANTS_API_TOKEN"
-                  className="w-full px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
-                />
-              </label>
-              <div className="flex items-center justify-between gap-2">
-                <WmButton
-                  size="xs"
-                  variant="secondary"
-                  disabled={gatewayStatus.state === "checking"}
-                  onClick={async () => {
-                    const checked = validateGatewayUrl(store.aiGatewayUrl);
-                    if (!checked.valid || !checked.normalized) {
-                      setGatewayStatus({
-                        state: "error",
-                        message: checked.error ?? "Invalid Gateway URL",
-                      });
-                      return;
-                    }
-                    store.setAiGatewayUrl(checked.normalized);
-                    setGatewayStatus({ state: "checking", message: "Checking gateway..." });
-                    try {
-                      const hRes = await fetch(`${checked.normalized}/health`);
-                      if (!hRes.ok) {
-                        setGatewayStatus({
-                          state: "error",
-                          message: `Gateway returned HTTP ${hRes.status}`,
-                        });
-                        return;
-                      }
-                      const hJson = (await hRes.json()) as {
-                        runtime?: string;
-                        databaseMode?: string;
-                        authRequired?: boolean;
-                      };
-                      const headers: Record<string, string> = {};
-                      if (store.aiGatewayToken.trim()) {
-                        headers["Authorization"] = `Bearer ${store.aiGatewayToken.trim()}`;
-                      }
-                      const pRes = await fetch(`${checked.normalized}/api/providers`, { headers });
-                      if (pRes.status === 401) {
-                        setGatewayStatus({
-                          state: "error",
-                          message: "Gateway reachable, but Bearer token is required or invalid (HTTP 401).",
-                        });
-                        return;
-                      }
-                      const pJson = pRes.ok
-                        ? ((await pRes.json()) as {
-                            providers?: Array<{ provider: string; configured: boolean }>;
-                          })
-                        : null;
-                      const ready =
-                        pJson?.providers?.filter((p) => p.configured).map((p) => p.provider) ?? [];
-                      setGatewayStatus({
-                        state: "ok",
-                        message: `Connected (${hJson.runtime ?? "api"}, DB: ${hJson.databaseMode ?? "unknown"})${ready.length ? ` · Providers: ${ready.join(", ")}` : ""}`,
-                      });
-                    } catch {
-                      setGatewayStatus({
-                        state: "error",
-                        message: `Cannot connect to ${checked.normalized}. Verify deployment URL and CORS.`,
-                      });
-                    }
-                  }}
-                >
-                  Test Connection
-                </WmButton>
-                {gatewayStatus.message && (
-                  <span
-                    className={`text-[10px] truncate ${
-                      gatewayStatus.state === "ok"
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : gatewayStatus.state === "error"
-                          ? "text-red-600 dark:text-red-400"
-                          : "text-zinc-500"
-                    }`}
-                  >
-                    {gatewayStatus.message}
-                  </span>
                 )}
-              </div>
-            </div>
+                <p className="wm-muted">
+                  {activeBreakpoint === "global"
+                    ? "Chrome shows a debugging notice while a device preview is running. That is expected."
+                    : `Style edits now apply to ${activeBreakpoint.replace("-", " ")}px only. The normal page stays as it is.`}
+                </p>
+              </Card>
 
-            <div className="space-y-1.5 border-t border-zinc-200 dark:border-zinc-800 pt-2">
-              <h2 className="text-[11px] font-semibold uppercase text-zinc-500 flex items-center gap-1">
-                <GitBranch className="w-3.5 h-3.5" /> Local Development Bridge (Independent)
-              </h2>
-              <input
-                value={store.bridgeUrl}
-                onChange={(e) => store.setBridgeConfig(e.target.value, store.bridgeToken)}
-                placeholder="Local Bridge URL (http://127.0.0.1:4319)"
-                className="w-full px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-transparent"
-              />
-            </div>
-
-            <div className="space-y-1.5 border-t border-zinc-200 dark:border-zinc-800 pt-2">
-              <div className="flex items-center justify-between">
-                <h2 className="text-[11px] font-semibold uppercase text-zinc-500">Diagnostics</h2>
-                <WmButton size="xs" onClick={refreshDiagnostics}>Refresh</WmButton>
-              </div>
-              {store.diagnosticsReport && (
-                <pre className="p-2 rounded bg-zinc-950 text-zinc-300 text-[10px] font-mono overflow-x-auto max-h-64">
-                  {JSON.stringify(store.diagnosticsReport, null, 2)}
-                </pre>
+              {activeBreakpoint !== "global" && (
+                <Card
+                  title={
+                    responsiveIssues.length === 0
+                      ? "No layout problems"
+                      : `Layout problems (${responsiveIssues.length})`
+                  }
+                  Icon={responsiveIssues.length === 0 ? Check : TriangleAlert}
+                  tone={responsiveIssues.length === 0 ? "green" : "orange"}
+                >
+                  <ul className="-mx-1.5 space-y-0.5">
+                    {responsiveIssues.slice(0, MAX_LISTED_ISSUES).map((iss, idx) => (
+                      <li key={idx}>
+                        <button
+                          type="button"
+                          onClick={() => void selectTarget(iss.selector)}
+                          className="wm-focus w-full space-y-0.5 rounded-lg px-1.5 py-2 text-left hover:bg-orange-500/10"
+                        >
+                          <span className="block text-xs leading-snug">{iss.message}</span>
+                          <span className="wm-muted block truncate font-mono">{iss.selector}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {responsiveIssues.length > MAX_LISTED_ISSUES && (
+                    <p className="wm-muted">
+                      and {responsiveIssues.length - MAX_LISTED_ISSUES} more
+                    </p>
+                  )}
+                </Card>
               )}
             </div>
-          </div>
-        )}
-      </main>
+          )}
+
+          {activeTab === "revisions" && (
+            <div className="space-y-2.5">
+              <Card title="Changes in this session" Icon={History} tone="blue">
+                {editor.history.transactions.length === 0 ? (
+                  <p className="wm-muted">
+                    Nothing changed yet. Every edit you make will be listed here.
+                  </p>
+                ) : (
+                  <ol className="space-y-1.5">
+                    {editor.history.transactions.map((tx) => (
+                      <li
+                        key={tx.transactionId}
+                        className="rounded-xl border border-(--line) bg-(--card) px-2.5 py-2 text-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="min-w-0 font-medium leading-snug [overflow-wrap:anywhere]">
+                            {tx.label}
+                          </span>
+                          <WmBadge tone="info">{tx.source === "ai" ? "AI" : tx.source}</WmBadge>
+                        </div>
+                        <div className="wm-muted mt-0.5">
+                          {tx.operations.length} {tx.operations.length === 1 ? "change" : "changes"}{" "}
+                          · {new Date(tx.timestamp).toLocaleTimeString()}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                <div className="flex flex-wrap gap-1.5">
+                  <WmButton size="xs" variant="primary" onClick={saveCurrentRevision}>
+                    <Camera className="h-3.5 w-3.5" /> Save snapshot
+                  </WmButton>
+                  <WmButton
+                    size="xs"
+                    variant="danger"
+                    onClick={() => sendExtensionMessage({ type: "RESET_PAGE" })}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> {t(locale, "props.resetPage")}
+                  </WmButton>
+                </div>
+              </Card>
+              {revisions.length > 0 && (
+                <Card title="Saved snapshots" Icon={Camera} tone="violet">
+                  {revisions.map((r) => (
+                    <div key={r.id} className="flex items-center justify-between gap-2 text-xs">
+                      <span>{r.name}</span>
+                      <WmBadge tone={r.status === "approved" ? "success" : "neutral"}>
+                        {r.status}
+                      </WmBadge>
+                    </div>
+                  ))}
+                </Card>
+              )}
+            </div>
+          )}
+
+          {activeTab === "export" && (
+            <div className="space-y-2.5">
+              <Card title="Export format" Icon={Package} tone="pink">
+                <div className="flex flex-wrap gap-1.5">
+                  {EXPORT_FORMATS.map((f) => (
+                    <WmButton
+                      key={f.id}
+                      size="xs"
+                      className="h-7! px-2.5!"
+                      variant={exportFormat === f.id ? "primary" : "secondary"}
+                      aria-pressed={exportFormat === f.id}
+                      onClick={() => runExport(f.id)}
+                    >
+                      {f.label}
+                    </WmButton>
+                  ))}
+                </div>
+              </Card>
+              {exportArtifact && (
+                <Card
+                  title={exportArtifact.filename}
+                  Icon={Code2}
+                  tone="blue"
+                  right={
+                    <WmButton
+                      size="xs"
+                      variant="primary"
+                      onClick={() => navigator.clipboard?.writeText(exportArtifact.content)}
+                    >
+                      <Copy className="h-3.5 w-3.5" /> Copy
+                    </WmButton>
+                  }
+                >
+                  <pre className="max-h-96 select-text overflow-auto rounded-xl bg-[#0f1627] p-3 font-mono text-[11px] leading-relaxed text-zinc-200">
+                    {exportArtifact.content}
+                  </pre>
+                  <WmBadge
+                    tone={
+                      exportArtifact.provenanceLabel === "verified-source-patch"
+                        ? "success"
+                        : "warn"
+                    }
+                  >
+                    {exportArtifact.provenanceLabel}
+                  </WmBadge>
+                </Card>
+              )}
+            </div>
+          )}
+
+          {activeTab === "diagnostics" && (
+            <div className="wm-columns">
+              <Card title="Appearance" Icon={Palette} tone="pink">
+                <div className="wm-seg">
+                  {(["light", "dark"] as const).map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-pressed={theme === option}
+                      onClick={() => store.setTheme(option)}
+                    >
+                      {option === "dark" ? (
+                        <Moon className="h-3.5 w-3.5" />
+                      ) : (
+                        <Sun className="h-3.5 w-3.5" />
+                      )}
+                      {option === "dark" ? "Dark" : "Light"}
+                    </button>
+                  ))}
+                </div>
+                <WmButton
+                  size="xs"
+                  className="w-full"
+                  onClick={() => store.setLocale(locale === "en" ? "bn" : "en")}
+                  aria-label="Switch Language"
+                >
+                  <Globe className="h-3.5 w-3.5" /> {locale === "en" ? "English" : "বাংলা"}
+                </WmButton>
+              </Card>
+
+              <Card title="AI model" Icon={Sparkles} tone="violet">
+                <select
+                  aria-label="AI Provider"
+                  value={store.modelConfig.provider}
+                  onChange={(e) => {
+                    const nextProvider = e.target.value as typeof store.modelConfig.provider;
+                    const defaultModelByProvider: Record<typeof nextProvider, string> = {
+                      gemini: "auto",
+                      openai: "gpt-4.1-mini",
+                      anthropic: "claude-3-5-sonnet-latest",
+                      "openai-compatible": "gpt-4.1-mini",
+                      ollama: "llama3.2",
+                    };
+                    store.setModelConfig({
+                      provider: nextProvider,
+                      model: defaultModelByProvider[nextProvider],
+                    });
+                  }}
+                  className="wm-input"
+                >
+                  <option value="gemini">Google Gemini</option>
+                  <option value="openai">OpenAI</option>
+                  <option value="anthropic">Anthropic</option>
+                  <option value="openai-compatible">OpenAI-Compatible</option>
+                  <option value="ollama">Local Ollama</option>
+                </select>
+
+                {store.modelConfig.provider === "gemini" ? (
+                  <select
+                    aria-label="Gemini Model"
+                    value={store.modelConfig.model}
+                    onChange={(e) => store.setModelConfig({ model: e.target.value })}
+                    className="wm-input"
+                  >
+                    <option value="auto">
+                      Auto (Hydrogen → Helium → 3.8 Flash → 3.5 Flash Lite)
+                    </option>
+                    <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Best UI + Fast)</option>
+                    <option value="gemini-helium">Gemini Helium (Deep Redesign)</option>
+                    <option value="gemini-3.8-flash">Gemini 3.8 Flash (Smart + Fast)</option>
+                    <option value="gemini-3.5-flash-lite">
+                      Gemini 3.5 Flash Lite (High Quota 500/day)
+                    </option>
+                    <option value="gemini-3.1-flash-lite">
+                      Gemini 3.1 Flash Lite (High Quota 500/day)
+                    </option>
+                    <option value="gemini-3-flash-preview">Gemini 3 Flash</option>
+                  </select>
+                ) : (
+                  <input
+                    aria-label="AI Model"
+                    value={store.modelConfig.model}
+                    onChange={(e) => store.setModelConfig({ model: e.target.value })}
+                    placeholder="Model ID"
+                    className="wm-input"
+                  />
+                )}
+              </Card>
+
+              <Card title="Privacy" Icon={ShieldCheck} tone="green">
+                <label className="flex cursor-pointer items-center justify-between gap-3">
+                  <span className="text-xs leading-snug">
+                    Local-only mode
+                    <span className="wm-muted block">No AI network calls</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="wm-switch"
+                    checked={store.privacy.localOnlyMode}
+                    onChange={(e) => store.updatePrivacy({ localOnlyMode: e.target.checked })}
+                  />
+                </label>
+                <label className="flex cursor-pointer items-center justify-between gap-3">
+                  <span className="text-xs leading-snug">
+                    Send screenshot to AI
+                    <span className="wm-muted block">Gives better design results</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="wm-switch"
+                    checked={store.privacy.allowScreenshotSharing}
+                    onChange={(e) => void toggleScreenshotSharing(e.target.checked)}
+                  />
+                </label>
+              </Card>
+
+              <Card title="AI gateway" Icon={PlugZap} tone="blue">
+                <label className="block space-y-1">
+                  <span className="wm-label">URL</span>
+                  <input
+                    value={store.aiGatewayUrl}
+                    onChange={(e) => {
+                      store.setAiGatewayUrl(e.target.value);
+                      setGatewayStatus({ state: "idle", message: "" });
+                    }}
+                    placeholder="https://your-api.vercel.app or http://127.0.0.1:8787"
+                    className="wm-input"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="wm-label">Access token (optional)</span>
+                  <input
+                    type="password"
+                    value={store.aiGatewayToken}
+                    onChange={(e) => store.setAiGatewayToken(e.target.value)}
+                    placeholder="BRIGHTANTS_API_TOKEN"
+                    className="wm-input"
+                  />
+                </label>
+                <div className="space-y-2">
+                  <WmButton
+                    size="xs"
+                    variant="secondary"
+                    disabled={gatewayStatus.state === "checking"}
+                    onClick={async () => {
+                      const checked = validateGatewayUrl(store.aiGatewayUrl);
+                      if (!checked.valid || !checked.normalized) {
+                        setGatewayStatus({
+                          state: "error",
+                          message: checked.error ?? "Invalid Gateway URL",
+                        });
+                        return;
+                      }
+                      store.setAiGatewayUrl(checked.normalized);
+                      setGatewayStatus({ state: "checking", message: "Checking gateway..." });
+                      try {
+                        const hRes = await fetch(`${checked.normalized}/health`);
+                        if (!hRes.ok) {
+                          setGatewayStatus({
+                            state: "error",
+                            message: `Gateway returned HTTP ${hRes.status}`,
+                          });
+                          return;
+                        }
+                        const hJson = (await hRes.json()) as {
+                          runtime?: string;
+                          databaseMode?: string;
+                          authRequired?: boolean;
+                        };
+                        const headers: Record<string, string> = {};
+                        if (store.aiGatewayToken.trim()) {
+                          headers["Authorization"] = `Bearer ${store.aiGatewayToken.trim()}`;
+                        }
+                        const pRes = await fetch(`${checked.normalized}/api/providers`, {
+                          headers,
+                        });
+                        if (pRes.status === 401) {
+                          setGatewayStatus({
+                            state: "error",
+                            message:
+                              "Gateway reachable, but Bearer token is required or invalid (HTTP 401).",
+                          });
+                          return;
+                        }
+                        const pJson = pRes.ok
+                          ? ((await pRes.json()) as {
+                              providers?: Array<{ provider: string; configured: boolean }>;
+                            })
+                          : null;
+                        const ready =
+                          pJson?.providers?.filter((p) => p.configured).map((p) => p.provider) ??
+                          [];
+                        setGatewayStatus({
+                          state: "ok",
+                          message: `Connected (${hJson.runtime ?? "api"}, DB: ${hJson.databaseMode ?? "unknown"})${ready.length ? ` · Providers: ${ready.join(", ")}` : ""}`,
+                        });
+                      } catch {
+                        setGatewayStatus({
+                          state: "error",
+                          message: `Cannot connect to ${checked.normalized}. Verify deployment URL and CORS.`,
+                        });
+                      }
+                    }}
+                  >
+                    Test Connection
+                  </WmButton>
+                  {gatewayStatus.message && (
+                    <span
+                      className={`min-w-0 text-[11px] leading-snug ${
+                        gatewayStatus.state === "ok"
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : gatewayStatus.state === "error"
+                            ? "text-red-600 dark:text-red-400"
+                            : "text-zinc-500 dark:text-zinc-400"
+                      }`}
+                    >
+                      {gatewayStatus.message}
+                    </span>
+                  )}
+                </div>
+              </Card>
+
+              <Card title="Developer" Icon={GitBranch} tone="slate" defaultOpen={false}>
+                <label className="block space-y-1">
+                  <span className="wm-label">Local bridge URL</span>
+                  <input
+                    value={store.bridgeUrl}
+                    onChange={(e) => store.setBridgeConfig(e.target.value, store.bridgeToken)}
+                    placeholder="http://127.0.0.1:4319"
+                    className="wm-input"
+                  />
+                </label>
+                <WmButton size="xs" onClick={refreshDiagnostics}>
+                  <Stethoscope className="h-3.5 w-3.5" /> Refresh diagnostics
+                </WmButton>
+                {store.diagnosticsReport && (
+                  <pre className="max-h-64 select-text overflow-auto rounded-xl bg-[#0f1627] p-3 font-mono text-[11px] text-zinc-200">
+                    {JSON.stringify(store.diagnosticsReport, null, 2)}
+                  </pre>
+                )}
+              </Card>
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

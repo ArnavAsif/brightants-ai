@@ -8,8 +8,10 @@ import {
 export interface TrackedPatchBinding {
   operationId: string;
   fingerprint: ElementFingerprint;
-  reapply: (el: Element) => void;
-  verifyIntact: (el: Element) => boolean;
+  /** What this patch controls on the element: CSS property names, or "#text". */
+  keys: string[];
+  reapply: (el: Element, keys: string[]) => void;
+  verifyIntact: (el: Element, keys: string[]) => boolean;
   conflictCount: number;
   lastReapplyAt: number;
   paused: boolean;
@@ -126,14 +128,31 @@ export class DynamicDomReconciler {
     return out;
   }
 
+  /** Pairs each binding with the keys no newer patch on the same element has taken over. */
+  private getOwnedBindings(): Array<{ binding: TrackedPatchBinding; keys: string[] }> {
+    const claimed = new Map<string, string[]>();
+    const owned: Array<{ binding: TrackedPatchBinding; keys: string[] }> = [];
+    for (const binding of Array.from(this.bindings.values()).reverse()) {
+      const id = binding.fingerprint.editorId;
+      const taken = claimed.get(id) ?? [];
+      // "background" and "background-color" overwrite each other, so they count as the same claim
+      const keys = binding.keys.filter(
+        (k) => !taken.some((t) => t === k || k.startsWith(`${t}-`) || t.startsWith(`${k}-`)),
+      );
+      claimed.set(id, [...taken, ...binding.keys]);
+      if (keys.length > 0) owned.unshift({ binding, keys });
+    }
+    return owned;
+  }
+
   reconcileNow(): void {
     const now = Date.now();
     this.runInternalMutation(() => {
-      for (const binding of this.bindings.values()) {
+      for (const { binding, keys } of this.getOwnedBindings()) {
         if (binding.paused) continue;
         const match = resolveElementByFingerprint(this.doc, binding.fingerprint, this.registry, 0.8);
         if (!match.element || match.result.requiresConfirmation) continue;
-        if (binding.verifyIntact(match.element)) continue;
+        if (binding.verifyIntact(match.element, keys)) continue;
 
         if (now - binding.lastReapplyAt < 2000) {
           binding.conflictCount += 1;
@@ -153,7 +172,7 @@ export class DynamicDomReconciler {
           continue;
         }
 
-        binding.reapply(match.element);
+        binding.reapply(match.element, keys);
       }
     });
     this.onBatchProcessed?.();

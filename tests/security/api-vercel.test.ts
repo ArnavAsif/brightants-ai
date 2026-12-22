@@ -105,6 +105,14 @@ describe("Vercel Serverless API Security & Readiness Suite", () => {
     expect(createProj.status).toBe(503);
 
     // 2nd authed request: SSE AI generation works cleanly in stateless DB-less mode
+    vi.stubEnv("GEMINI_API_KEY", "test-gemini-key-placeholder");
+    const planText =
+      '{"summary":"Add pricing","operations":[{"type":"insertSection","target":"selected-section","sectionType":"pricing"}]}';
+    const geminiSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () =>
+        Response.json({ candidates: [{ content: { parts: [{ text: planText }] } }] }),
+      );
     const sseRes = await app.request("/api/ai/generate", {
       method: "POST",
       headers: authHeaders,
@@ -121,6 +129,8 @@ describe("Vercel Serverless API Security & Readiness Suite", () => {
     expect(sseRes.status).toBe(200);
     expect(sseRes.headers.get("x-accel-buffering")).toBe("no");
     const sseBody = await sseRes.text();
+    geminiSpy.mockRestore();
+    vi.unstubAllEnvs();
     expect(sseBody).toContain("insertSection");
     expect(sseBody).toContain("[DONE]");
 
@@ -262,6 +272,52 @@ describe("Vercel Serverless API Security & Readiness Suite", () => {
       fetchSpy.mockRestore();
       if (prevKey === undefined) delete process.env["GEMINI_API_KEY"];
       else process.env["GEMINI_API_KEY"] = prevKey;
+    }
+  });
+
+  it("generates images behind auth, falls back to the next model, and explains the free-plan limit", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.stubEnv("GEMINI_IMAGE_MODEL", "");
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    const app = createApiApp({
+      apiToken: "prod-bearer-secret-123456",
+      requireAuth: true,
+      isProduction: true,
+      stateless: true,
+      disableSupabase: true,
+    });
+    const post = (body: unknown, token = "prod-bearer-secret-123456") =>
+      app.request("/api/ai/image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+      });
+
+    try {
+      expect((await post({ prompt: "beans" }, "wrong")).status).toBe(401);
+      expect((await post({ prompt: "  " })).status).toBe(400);
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      fetchMock
+        .mockResolvedValueOnce(new Response("busy", { status: 503 }))
+        .mockResolvedValueOnce(
+          Response.json({
+            candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "QUJD" } }] } }],
+          }),
+        );
+      const ok = await post({ prompt: "beans", aspectRatio: "4:3" });
+      expect(await ok.json()).toEqual({ dataUrl: "data:image/png;base64,QUJD" });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      fetchMock.mockImplementation(
+        async () => new Response("Quota exceeded: generate_content_free_tier_requests, limit: 0", { status: 429 }),
+      );
+      const blocked = await post({ prompt: "beans" });
+      expect(blocked.status).toBe(502);
+      expect(((await blocked.json()) as { error: string }).error).toContain("Enable billing");
+    } finally {
+      fetchMock.mockRestore();
+      vi.unstubAllEnvs();
     }
   });
 });

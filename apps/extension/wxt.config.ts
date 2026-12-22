@@ -11,9 +11,11 @@ export default defineConfig({
     short_name: "BrightAnts AI",
     description:
       "Edit any website. Visually. Intelligently. Instantly. Real-time visual & AI website editor with code export and local source sync.",
-    version: "0.1.0",
-    permissions: ["activeTab", "sidePanel", "storage", "scripting"],
-    optional_host_permissions: ["https://*/*", "http://*/*"],
+    version: "0.3.0",
+    // "debugger" drives the device preview; Chrome does not allow it to be optional
+    permissions: ["activeTab", "sidePanel", "storage", "scripting", "debugger"],
+    // "<all_urls>" is what captureVisibleTab needs; requested only when the user turns on AI screenshots
+    optional_host_permissions: ["https://*/*", "http://*/*", "<all_urls>"],
     action: {
       default_title: "Open BrightAnts AI",
     },
@@ -26,6 +28,10 @@ export default defineConfig({
       48: "icon/icon-48.png",
       128: "icon/icon-128.png",
     },
+    // Lets the content script dock the panel inside the page
+    web_accessible_resources: [
+      { resources: ["sidepanel.html"], matches: ["https://*/*", "http://*/*"], use_dynamic_url: true },
+    ],
     content_security_policy: {
       extension_pages: "script-src 'self'; object-src 'self'",
     },

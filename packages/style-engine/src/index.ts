@@ -6,6 +6,17 @@ export interface OriginalStyleSnapshot {
   computedValues: Record<string, string>;
 }
 
+type InlineValues = Record<string, { value: string; priority: string }>;
+
+function readInlineStyles(style: CSSStyleDeclaration): InlineValues {
+  const out: InlineValues = {};
+  for (let i = 0; i < style.length; i++) {
+    const prop = style.item(i);
+    out[prop] = { value: style.getPropertyValue(prop), priority: style.getPropertyPriority(prop) };
+  }
+  return out;
+}
+
 export class StyleEngine {
   private originals = new WeakMap<Element, OriginalStyleSnapshot>();
   private managedSheetId = "webmorph-ai-managed-styles";
@@ -65,6 +76,7 @@ export class StyleEngine {
 
     const propNames = Object.keys(properties).map(camelToKebab);
     this.snapshotOriginal(el, propNames);
+    const before = readInlineStyles(el.style);
 
     for (const [rawProp, rawVal] of Object.entries(properties)) {
       const prop = camelToKebab(rawProp.trim());
@@ -75,6 +87,12 @@ export class StyleEngine {
         continue;
       }
 
+      // The browser ignores unsupported values silently; report them instead of claiming success
+      if (val && typeof CSS !== "undefined" && CSS.supports?.(prop, val) === false) {
+        errors.push(`Browser does not support "${prop}: ${val}"`);
+        continue;
+      }
+
       previous[prop] = {
         value: el.style.getPropertyValue(prop),
         priority: el.style.getPropertyPriority(prop),
@@ -82,10 +100,36 @@ export class StyleEngine {
 
       // Avoid !important unless explicitly requested
       el.style.setProperty(prop, val, options.important ? "important" : "");
-      applied[prop] = val;
+      // Keep the browser's own serialization (#fff -> rgb(...)) so later integrity checks compare equal
+      applied[prop] = el.style.getPropertyValue(prop) || val;
+    }
+
+    if (!options.important) this.overrideImportantStylesheetRules(el, applied);
+
+    // A shorthand also replaces inline longhands; record them so undo brings them back
+    const after = readInlineStyles(el.style);
+    for (const [prop, prev] of Object.entries(before)) {
+      if (!(prop in previous) && after[prop]?.value !== prev.value) previous[prop] = prev;
     }
 
     return { applied, previous, errors };
+  }
+
+  /** Escalates to !important only when a site rule marked !important is hiding the edit. */
+  private overrideImportantStylesheetRules(
+    el: HTMLElement | SVGElement,
+    applied: Record<string, string>,
+  ): void {
+    const computed = el.ownerDocument.defaultView?.getComputedStyle(el);
+    const props = Object.keys(applied);
+    if (!computed || props.length === 0) return;
+    const read = () => props.map((p) => computed.getPropertyValue(p)).join("|");
+    const write = (priority: string) => {
+      for (const p of props) el.style.setProperty(p, applied[p]!, priority);
+    };
+    const normal = read();
+    write("important");
+    if (read() === normal) write("");
   }
 
   removeStyles(

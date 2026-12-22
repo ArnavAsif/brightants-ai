@@ -19,6 +19,7 @@ export type SidePanelTab =
   | "properties"
   | "ai"
   | "components"
+  | "animate"
   | "responsive"
   | "revisions"
   | "export"
@@ -48,6 +49,8 @@ export interface EditorRemoteState {
 const SETTINGS_STORAGE_KEY = "brightants_settings_v1";
 
 export interface PersistedSettings {
+  /** Set once the light-first design has been shown; older saves only held the dark default. */
+  lightFirst?: boolean;
   theme?: "dark" | "light";
   locale?: Locale;
   privacy?: PrivacySettings;
@@ -181,6 +184,7 @@ interface SidePanelStore {
 
 function extractPersistable(state: SidePanelStore): PersistedSettings {
   return {
+    lightFirst: true,
     theme: state.theme,
     locale: state.locale,
     privacy: state.privacy,
@@ -192,7 +196,7 @@ function extractPersistable(state: SidePanelStore): PersistedSettings {
 }
 
 export const useSidePanelStore = create<SidePanelStore>((set, get) => ({
-  theme: "dark",
+  theme: "light",
   locale: "en",
   activeTab: "properties",
   compareOriginal: false,
@@ -244,7 +248,7 @@ export const useSidePanelStore = create<SidePanelStore>((set, get) => ({
       const checkedGateway = saved.aiGatewayUrl ? validateGatewayUrl(saved.aiGatewayUrl) : null;
       return {
         settingsHydrated: true,
-        theme: saved.theme === "light" || saved.theme === "dark" ? saved.theme : s.theme,
+        theme: saved.lightFirst && saved.theme ? saved.theme : s.theme,
         locale: saved.locale === "bn" || saved.locale === "en" ? saved.locale : s.locale,
         privacy: saved.privacy ? { ...s.privacy, ...saved.privacy } : s.privacy,
         aiGatewayUrl:

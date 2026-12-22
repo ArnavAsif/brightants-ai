@@ -2,6 +2,7 @@ import {
   ExtensionMessageSchema,
   type ElementInspection,
   type ExtensionResponse,
+  type PanelDock,
   type PatchTransaction,
 } from "@webmorph/shared-schema";
 import { ElementIdentityRegistry, isExtensionElement, resolveTargetReference } from "@webmorph/selector-engine";
@@ -13,7 +14,7 @@ import {
   navigateRelativeElement,
   pickDeepestElementAtPoint,
 } from "@webmorph/dom-engine";
-import { analyzeDragStrategy, computeResizeStyles } from "@webmorph/layout-engine";
+import { computeResizeStyles } from "@webmorph/layout-engine";
 import { PatchEngine } from "@webmorph/patch-engine";
 import { DesignSystemEngine } from "@webmorph/design-system-engine";
 import { ContextEngine } from "@webmorph/context-engine";
@@ -48,6 +49,8 @@ export default defineContentScript({
     let hoverBoxEl: HTMLDivElement | null = null;
     let selectBoxEl: HTMLDivElement | null = null;
     let toolbarEl: HTMLDivElement | null = null;
+    /** Keeps the toolbar centred in the part of the page a docked panel leaves free. */
+    let toolbarMargin = "";
     let rafHandle = 0;
 
     const patchEngine = new PatchEngine({
@@ -120,8 +123,8 @@ export default defineContentScript({
         .wm-hover { border: 1.5px dashed #3b82f6; background: rgba(59, 130, 246, 0.08); }
         .wm-select { border: 2px solid #2563eb; background: rgba(37, 99, 235, 0.05); }
         .wm-tag {
-          position: absolute; top: -22px; left: 0; background: #2563eb; color: #fff;
-          font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 4px;
+          position: absolute; top: -24px; left: 0; background: #2563eb; color: #fff;
+          font: 600 11px/1.3 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; padding: 2px 8px; border-radius: 7px;
           white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.2);
         }
         .wm-handle {
@@ -132,17 +135,18 @@ export default defineContentScript({
         .wm-toolbar {
           position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
           pointer-events: auto; display: flex; align-items: center; gap: 4px;
-          padding: 6px 8px; background: #18181b; color: #f4f4f5;
-          border: 1px solid #3f3f46; border-radius: 10px;
-          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32); font-size: 11px;
+          padding: 5px; background: #ffffff; color: #35405a;
+          border: 1px solid #dde4f1; border-radius: 14px;
+          box-shadow: 0 14px 34px -8px rgba(16, 32, 80, 0.4); font-size: 12px;
         }
         .wm-btn {
-          background: transparent; color: #e4e4e7; border: 1px solid transparent;
-          border-radius: 6px; padding: 4px 8px; cursor: pointer; font-size: 11px; font-weight: 500;
+          background: transparent; color: #35405a; border: 0;
+          border-radius: 10px; padding: 7px 11px; cursor: pointer; font: 600 12px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
         }
-        .wm-btn:hover { background: #27272a; }
-        .wm-btn[data-active="true"] { background: #2563eb; color: #ffffff; }
-        .wm-sep { width: 1px; height: 16px; background: #3f3f46; margin: 0 2px; }
+        .wm-btn:hover { background: #edf1f9; color: #151c2e; }
+        .wm-btn:focus-visible { outline: 2px solid #3d80fb; outline-offset: 1px; }
+        .wm-btn[data-active="true"] { background: linear-gradient(135deg, #0a6cf0, #3b4fe6); color: #ffffff; }
+        .wm-sep { width: 1px; height: 18px; background: #dde4f1; margin: 0 2px; }
       `;
 
       hoverBoxEl = document.createElement("div");
@@ -166,11 +170,106 @@ export default defineContentScript({
       toolbarEl.className = "wm-toolbar";
       toolbarEl.setAttribute("role", "toolbar");
       toolbarEl.setAttribute("aria-label", "BrightAnts AI Floating Toolbar");
+      toolbarEl.style.margin = toolbarMargin;
       renderFloatingToolbar();
 
       shadowRoot.append(style, hoverBoxEl, selectBoxEl, toolbarEl);
       document.documentElement.appendChild(shadowHost);
     }
+
+    type PageDock = Exclude<PanelDock, "side" | "window">;
+    const DOCK_SESSION_KEY = "brightants-dock";
+    let dockHost: HTMLDivElement | null = null;
+    let undoDockSpace: (() => void) | null = null;
+
+    /** Shows the panel in a frame along one edge and makes room for it, or removes it (null). */
+    function setPageDock(dock: PageDock | null, savedSize?: number): void {
+      dockHost?.remove();
+      dockHost = null;
+      undoDockSpace?.();
+      undoDockSpace = null;
+      toolbarMargin = "";
+      if (toolbarEl) toolbarEl.style.margin = toolbarMargin;
+      try {
+        if (!dock) sessionStorage.removeItem(DOCK_SESSION_KEY);
+      } catch {
+        // storage is blocked in sandboxed pages; the dock then just closes on navigation
+      }
+      if (!dock) return;
+
+      const vertical = dock === "left" || dock === "right";
+      const clampSize = (px: number) =>
+        Math.round(Math.max(vertical ? 320 : 220, Math.min(px, (vertical ? innerWidth : innerHeight) * 0.7)));
+
+      dockHost = document.createElement("div");
+      dockHost.setAttribute("data-webmorph-ui", "true");
+      const root = dockHost.attachShadow({ mode: "closed" });
+      const frame = document.createElement("iframe");
+      frame.src = chrome.runtime.getURL(`sidepanel.html?dock=${dock}`);
+      frame.title = "BrightAnts AI panel";
+      frame.allow = "microphone; clipboard-write";
+      frame.style.cssText = "border:0;width:100%;height:100%;display:block;color-scheme:normal";
+      const grip = document.createElement("div");
+      grip.style.cssText = `position:absolute;touch-action:none;${
+        vertical ? "top:0;bottom:0;width:6px;cursor:ew-resize" : "left:0;right:0;height:6px;cursor:ns-resize"
+      };${{ left: "right:-3px", right: "left:-3px", top: "bottom:-3px", bottom: "top:-3px" }[dock]}`;
+      root.append(frame, grip);
+
+      const html = document.documentElement;
+      const marginProp = `margin-${dock}`;
+      const prevMargin = [html.style.getPropertyValue(marginProp), html.style.getPropertyPriority(marginProp)] as const;
+      undoDockSpace = () => {
+        html.style.removeProperty(marginProp);
+        if (prevMargin[0]) html.style.setProperty(marginProp, prevMargin[0], prevMargin[1]);
+      };
+
+      let size = 0;
+      const resize = (px: number) => {
+        size = clampSize(px);
+        dockHost!.style.cssText = `all:initial;position:fixed;z-index:2147483647;box-shadow:0 0 24px rgba(0,0,0,.28);${
+          vertical ? `top:0;bottom:0;width:${size}px` : `left:0;right:0;height:${size}px`
+        };${dock}:0`;
+        html.style.setProperty(marginProp, `${size}px`, "important");
+        toolbarMargin = vertical
+          ? `0 0 0 ${dock === "left" ? size / 2 : -size / 2}px`
+          : `0 0 ${dock === "bottom" ? size : 0}px`;
+        if (toolbarEl) toolbarEl.style.margin = toolbarMargin;
+        scheduleOverlaySync();
+      };
+      const save = () => {
+        try {
+          sessionStorage.setItem(DOCK_SESSION_KEY, `${dock}:${size}`);
+        } catch {
+          // see above
+        }
+      };
+      grip.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        grip.setPointerCapture(e.pointerId);
+        grip.onpointermove = (ev) =>
+          resize({ left: ev.clientX, right: innerWidth - ev.clientX, top: ev.clientY, bottom: innerHeight - ev.clientY }[dock]);
+        grip.onpointerup = () => {
+          grip.onpointermove = null;
+          save();
+        };
+      });
+
+      resize(savedSize ?? (vertical ? 380 : 350));
+      save();
+      html.appendChild(dockHost);
+    }
+
+    /** Brings a docked panel back after the user follows a link within the site. */
+    function restorePageDock(): void {
+      if (window !== window.top) return;
+      try {
+        const saved = /^(left|right|top|bottom):(\d+)$/.exec(sessionStorage.getItem(DOCK_SESSION_KEY) ?? "");
+        if (saved) setPageDock(saved[1] as PageDock, Number(saved[2]));
+      } catch {
+        // storage is blocked
+      }
+    }
+    restorePageDock();
 
     function renderFloatingToolbar(): void {
       if (!toolbarEl) return;
@@ -202,7 +301,7 @@ export default defineContentScript({
       addBtn("Text", () => startInlineTextEdit());
       addSep();
       addBtn("Undo", () => {
-        patchEngine.history.undo();
+        undoLatest();
         scheduleOverlaySync();
         emitStateUpdate();
       });
@@ -325,8 +424,7 @@ export default defineContentScript({
         selectBoxEl.style.height = `${b.height}px`;
         const tagEl = selectBoxEl.querySelector(".wm-tag");
         if (tagEl) {
-          const strategy = analyzeDragStrategy(selectedElement);
-          tagEl.textContent = `${selectedElement.tagName.toLowerCase()} · ${Math.round(b.width)}×${Math.round(b.height)} · ${strategy.mode}`;
+          tagEl.textContent = `${selectedElement.tagName.toLowerCase()} · ${Math.round(b.width)}×${Math.round(b.height)}`;
         }
       } else {
         selectBoxEl.style.display = "none";
@@ -395,7 +493,7 @@ export default defineContentScript({
       if (isMod && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) patchEngine.history.redo();
-        else patchEngine.history.undo();
+        else undoLatest();
         scheduleOverlaySync();
         emitStateUpdate();
       } else if (isMod && e.key.toLowerCase() === "y") {
@@ -435,6 +533,11 @@ export default defineContentScript({
         scheduleOverlaySync();
         emitStateUpdate();
       }
+    }
+
+    /** A pending preview sits on top of the history, so it is the first thing to undo. */
+    function undoLatest(): void {
+      if (!patchEngine.rejectPreview()) patchEngine.history.undo();
     }
 
     function setMode(nextMode: "edit" | "interact" | "preview" | "client-meeting"): void {
@@ -581,9 +684,10 @@ export default defineContentScript({
               label: `Preview: ${msg.plan.summary}`,
               source: "ai",
               previewOnly: true,
+              atomic: false,
             });
             scheduleOverlaySync();
-            sendResponse({ ok: tx.status === "committed", data: { transaction: tx, state: getEditorStatePayload() } });
+            sendResponse({ ok: tx.operations.some((o) => o.status === "applied"), data: { transaction: tx, state: getEditorStatePayload() } });
             return false;
           }
 
@@ -602,7 +706,7 @@ export default defineContentScript({
           }
 
           case "UNDO":
-            patchEngine.history.undo();
+            undoLatest();
             scheduleOverlaySync();
             sendResponse({ ok: true, data: getEditorStatePayload() });
             return false;
@@ -636,9 +740,22 @@ export default defineContentScript({
             sendResponse({ ok: true, data: getEditorStatePayload() });
             return false;
 
+          case "CLOSE_PANEL": {
+            const closed = dockHost !== null;
+            setPageDock(null);
+            sendResponse({ ok: true, data: { closed } });
+            return false;
+          }
+
+          case "SET_PANEL_DOCK":
+            setPageDock(msg.dock === "side" || msg.dock === "window" ? null : msg.dock);
+            sendResponse({ ok: true });
+            return false;
+
           case "SET_BREAKPOINT": {
-            const presetWidth = msg.customWidth;
-            const issues = patchEngine.responsiveEngine.auditResponsiveIssues(document, presetWidth);
+            // The background script has already resized the viewport, so measure what is really there
+            const issues = patchEngine.responsiveEngine.auditResponsiveIssues(document);
+            scheduleOverlaySync();
             sendResponse({
               ok: true,
               data: {

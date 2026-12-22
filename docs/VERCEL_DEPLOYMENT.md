@@ -64,7 +64,7 @@ Expected response (`HTTP 200`):
 {
   "ok": true,
   "service": "brightants-ai-api",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "runtime": "vercel-serverless",
   "databaseMode": "disabled",
   "cloudSyncEnabled": false,

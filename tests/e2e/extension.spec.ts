@@ -76,24 +76,23 @@ test.describe("BrightAnts AI Chrome Extension E2E", () => {
       expect(editBtnBg.bg).not.toBe("rgb(240, 240, 240)");
       expect(editBtnBg.bg).not.toBe(editBtnBg.color);
 
-      // Switch to AI tab and verify secondary WmButton (Voice Prompt) is dark-styled, not white-on-white
+      // Switch to AI tab and verify secondary WmButton (Voice Prompt) is styled and readable
       await panelPage.getByRole("button", { name: "AI", exact: true }).click();
       const voiceBtnStyle = await panelPage.getByTitle("Voice Prompt").evaluate((el) => {
         const cs = getComputedStyle(el);
         return { bg: cs.backgroundColor, color: cs.color };
       });
       expect(voiceBtnStyle.bg).not.toBe("rgb(240, 240, 240)");
-      expect(voiceBtnStyle.bg).not.toBe("rgb(255, 255, 255)");
       expect(voiceBtnStyle.bg).not.toBe(voiceBtnStyle.color);
 
       // Verify AI Gateway HTTPS URL persists across Side Panel reload / browser restart
-      await panelPage.getByRole("button", { name: "Diag", exact: true }).click();
+      await panelPage.getByRole("button", { name: "Settings", exact: true }).click();
       const gatewayInput = panelPage.getByPlaceholder(
         "https://your-api.vercel.app or http://127.0.0.1:8787",
       );
       await gatewayInput.fill("https://brightants-ai-api.vercel.app");
       await panelPage.reload({ waitUntil: "domcontentloaded" });
-      await panelPage.getByRole("button", { name: "Diag", exact: true }).click();
+      await panelPage.getByRole("button", { name: "Settings", exact: true }).click();
       await expect(
         panelPage.getByPlaceholder("https://your-api.vercel.app or http://127.0.0.1:8787"),
       ).toHaveValue("https://brightants-ai-api.vercel.app");

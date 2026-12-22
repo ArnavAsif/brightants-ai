@@ -1,31 +1,15 @@
 import fs from "node:fs";
-import path from "node:path";
+import { VERSION_FILES, VERSION_PATTERN } from "./version-files.mjs";
 
-const rootPkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-const expected = rootPkg.version;
-const targets = [
-  "apps/extension/package.json",
-  "apps/api/package.json",
-  "apps/dashboard/package.json",
-  "apps/local-bridge/package.json",
-  "apps/mcp-server/package.json",
-];
-
+const expected = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
 let mismatch = false;
-for (const rel of targets) {
-  if (!fs.existsSync(rel)) continue;
-  const pkg = JSON.parse(fs.readFileSync(path.resolve(rel), "utf8"));
-  if (pkg.version !== expected) {
-    console.error(`Version mismatch in ${rel}: expected ${expected}, found ${pkg.version}`);
+for (const file of VERSION_FILES) {
+  const found = [...fs.readFileSync(file, "utf8").matchAll(VERSION_PATTERN)].map((m) => m[2]);
+  if (found.length === 0 || found.some((version) => version !== expected)) {
+    console.error(`Version mismatch in ${file}: expected ${expected}, found ${found.join(", ") || "none"}`);
     mismatch = true;
   }
 }
 
-const wxtCfg = fs.readFileSync("apps/extension/wxt.config.ts", "utf8");
-if (!wxtCfg.includes(`version: "${expected}"`)) {
-  console.error(`Version mismatch in apps/extension/wxt.config.ts: expected ${expected}`);
-  mismatch = true;
-}
-
 if (mismatch) process.exit(1);
-console.log(`All workspace apps and extension manifest match version ${expected}.`);
+console.log(`All apps, the extension manifest and the docs match version ${expected}.`);

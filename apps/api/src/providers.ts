@@ -1,5 +1,6 @@
 import type {
   AIModelConfig,
+  AIRequestPayload,
   AIProviderCapabilities,
   AIProviderType,
 } from "@webmorph/shared-schema";
@@ -156,15 +157,84 @@ export function getConfiguredProviders(): Array<{
   }));
 }
 
+export const DEFAULT_GEMINI_IMAGE_MODELS: readonly string[] = [
+  "gemini-3.1-flash-image",
+  "gemini-2.5-flash-image",
+];
+
+export async function generateImage(
+  request: { prompt: string; aspectRatio: string; siteTitle?: string },
+  signal?: AbortSignal,
+): Promise<{ dataUrl: string }> {
+  const apiKey = process.env["GEMINI_API_KEY"];
+  if (!apiKey) throw new Error("GEMINI_API_KEY is not configured on the backend gateway.");
+  const configured = process.env["GEMINI_IMAGE_MODEL"]?.trim();
+  const models = configured ? [configured] : DEFAULT_GEMINI_IMAGE_MODELS;
+  const text = [
+    request.prompt,
+    request.siteTitle ? `It will be used on the website "${request.siteTitle}".` : "",
+    "Professional, natural-looking website image. No text, captions, logos or watermarks unless explicitly requested.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  let failure = "Gemini returned no image. Try describing it differently.";
+  for (const model of models) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(assertValidModelId(model))}:generateContent`,
+      {
+        method: "POST",
+        signal,
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text }] }],
+          generationConfig: {
+            responseModalities: ["IMAGE"],
+            imageConfig: { aspectRatio: request.aspectRatio },
+          },
+        }),
+      },
+    );
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      failure =
+        res.status === 429 && /free_tier[^\n]*limit: 0/.test(body)
+          ? "Google does not include image generation in the free Gemini plan. Enable billing for this API key in Google AI Studio, or upload an image instead."
+          : summarizeProviderError("Gemini image", res.status);
+      if (res.status === 429 || res.status === 404 || res.status === 503) continue;
+      break;
+    }
+    const json = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ inlineData?: { mimeType?: string; data?: string } }> } }>;
+    };
+    const image = json.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
+    if (image?.data) return { dataUrl: `data:${image.mimeType ?? "image/png"};base64,${image.data}` };
+  }
+  throw new Error(failure);
+}
+
+function readImageAttachments(
+  provider: AIProviderType,
+  attachments: AIRequestPayload["attachments"] = [],
+): Array<{ mimeType: string; data: string; dataUrl: string }> {
+  if (!PROVIDER_CAPABILITIES[provider].vision) return [];
+  return attachments.flatMap(({ mimeType, dataUrl }) => {
+    const prefix = `data:${mimeType};base64,`;
+    return dataUrl.startsWith(prefix) ? [{ mimeType, dataUrl, data: dataUrl.slice(prefix.length) }] : [];
+  });
+}
+
 export async function invokeAIProvider(options: {
   modelConfig: AIModelConfig;
   prompt: string;
   contextJson: string;
   conversationHistory?: Array<{ role: "user" | "assistant"; content: string }>;
+  attachments?: AIRequestPayload["attachments"];
   signal?: AbortSignal;
 }): Promise<{ rawText: string; resolvedModel?: string }> {
   const { modelConfig, prompt, contextJson, conversationHistory, signal } = options;
   const modelId = assertValidModelId(modelConfig.model);
+  const images = readImageAttachments(modelConfig.provider, options.attachments);
   const systemPrompt = buildSystemPromptForStructuredEdits();
   const recentHistory = (conversationHistory ?? [])
     .filter((m) => m.content && !/cannot reach|unexpected end|error/i.test(m.content))
@@ -210,7 +280,16 @@ export async function invokeAIProvider(options: {
             : undefined,
           messages: [
             { role: "system", content: systemPrompt },
-            { role: "user", content: userMessage },
+            {
+              role: "user",
+              content:
+                images.length > 0
+                  ? [
+                      { type: "text", text: userMessage },
+                      ...images.map((i) => ({ type: "image_url", image_url: { url: i.dataUrl } })),
+                    ]
+                  : userMessage,
+            },
           ],
         }),
       });
@@ -240,7 +319,18 @@ export async function invokeAIProvider(options: {
           max_tokens: modelConfig.maxTokens,
           temperature: modelConfig.temperature,
           system: systemPrompt,
-          messages: [{ role: "user", content: userMessage }],
+          messages: [
+            {
+              role: "user",
+              content: [
+                ...images.map((i) => ({
+                  type: "image",
+                  source: { type: "base64", media_type: i.mimeType, data: i.data },
+                })),
+                { type: "text", text: userMessage },
+              ],
+            },
+          ],
         }),
       });
       if (!res.ok) {
@@ -255,7 +345,7 @@ export async function invokeAIProvider(options: {
       const apiKey = process.env["GEMINI_API_KEY"];
       if (!apiKey) throw new Error("GEMINI_API_KEY is not configured on the backend gateway.");
       // Thinking models count internal reasoning against maxOutputTokens; ensure generous headroom
-      const geminiMaxTokens = Math.min(32_768, Math.max(modelConfig.maxTokens, 8192));
+      const geminiMaxTokens = Math.min(32_768, Math.max(modelConfig.maxTokens, 16_384));
       const callGemini = async (targetModel: string) =>
         fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent`,
@@ -269,7 +359,15 @@ export async function invokeAIProvider(options: {
             },
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: systemPrompt }] },
-              contents: [{ role: "user", parts: [{ text: userMessage }] }],
+              contents: [
+                {
+                  role: "user",
+                  parts: [
+                    { text: userMessage },
+                    ...images.map((i) => ({ inlineData: { mimeType: i.mimeType, data: i.data } })),
+                  ],
+                },
+              ],
               generationConfig: {
                 temperature: modelConfig.temperature,
                 maxOutputTokens: geminiMaxTokens,

@@ -1,5 +1,5 @@
 import type { BoundingBox } from "@webmorph/shared-schema";
-import { isExtensionElement } from "@webmorph/selector-engine";
+import { buildCssSelector, isExtensionElement } from "@webmorph/selector-engine";
 
 export interface LayoutStrategyRecommendation {
   mode: "reorder-siblings" | "margin-offset" | "translate-offset" | "inset-positioned" | "unsupported";
@@ -216,6 +216,17 @@ export function detectLayoutAnomalies(doc: Document, viewportWidth?: number): La
     });
   }
 
+  const overflowing = new Set<Element>();
+  /** Children of a reported element, and content inside a scroller or clipped box, are not separate problems. */
+  const isExplainedByAncestor = (el: Element): boolean => {
+    for (let a = el.parentElement; a && a !== doc.body; a = a.parentElement) {
+      if (overflowing.has(a)) return true;
+      const overflowX = win?.getComputedStyle(a).overflowX;
+      if (overflowX && overflowX !== "visible") return true;
+    }
+    return false;
+  };
+
   const interactiveSelector = "a, button, input, select, textarea";
   const all = Array.from(doc.body?.querySelectorAll("*") ?? []).filter((el) => !isExtensionElement(el));
 
@@ -224,9 +235,10 @@ export function detectLayoutAnomalies(doc: Document, viewportWidth?: number): La
     if (rect.width === 0 && rect.height === 0) continue;
 
     const tag = el.tagName.toLowerCase();
-    const idSel = el.id ? `${tag}#${el.id}` : tag;
+    const idSel = buildCssSelector(el);
 
-    if (rect.right > vw + 4 && rect.width > 0) {
+    if (rect.right > vw + 4 && rect.width > 0 && !isExplainedByAncestor(el)) {
+      overflowing.add(el);
       anomalies.push({
         type: "horizontal-overflow",
         selector: idSel,

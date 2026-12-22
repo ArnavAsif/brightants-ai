@@ -3,6 +3,10 @@ import { AIEditPlanSchema, BreakpointNameSchema, EditOperationSchema } from "./o
 import { ElementTargetRefSchema } from "./identity.js";
 import { ContextScopeSchema } from "./ai.js";
 
+/** "side" is Chrome's own side panel, "window" a separate popup, the rest dock inside the page. */
+export const PanelDockSchema = z.enum(["side", "window", "left", "right", "top", "bottom"]);
+export type PanelDock = z.infer<typeof PanelDockSchema>;
+
 export const ExtensionMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("PING") }),
   z.object({ type: z.literal("TOGGLE_EDITOR"), enabled: z.boolean() }),
@@ -36,8 +40,17 @@ export const ExtensionMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("SET_BREAKPOINT"),
     breakpoint: BreakpointNameSchema,
+    /** Viewport width to emulate; omit to return to the real viewport. */
     customWidth: z.number().int().min(280).max(3840).optional(),
   }),
+  z.object({
+    type: z.literal("SET_PANEL_DOCK"),
+    dock: PanelDockSchema,
+    /** Opens the panel with this device preview running. */
+    breakpoint: BreakpointNameSchema.optional(),
+  }),
+  /** Removes a panel docked in the page; answers whether there was one. */
+  z.object({ type: z.literal("CLOSE_PANEL") }),
   z.object({ type: z.literal("EXTRACT_DESIGN_SYSTEM") }),
   z.object({
     type: z.literal("COLLECT_AI_CONTEXT"),

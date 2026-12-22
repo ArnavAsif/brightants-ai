@@ -66,6 +66,13 @@ export const AITaskCategorySchema = z.enum([
 ]);
 export type AITaskCategory = z.infer<typeof AITaskCategorySchema>;
 
+export const AIImageRequestSchema = z.object({
+  prompt: z.string().trim().min(1).max(2000),
+  aspectRatio: z.enum(["1:1", "3:4", "4:3", "9:16", "16:9", "21:9"]).default("16:9"),
+  siteTitle: z.string().max(200).optional(),
+});
+export type AIImageRequest = z.input<typeof AIImageRequestSchema>;
+
 export const AIRequestPayloadSchema = z.object({
   requestId: z.string(),
   prompt: z.string().min(1).max(8000),

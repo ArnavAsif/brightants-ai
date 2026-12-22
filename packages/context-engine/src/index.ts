@@ -15,12 +15,26 @@ import { detectFrameworks, inspectElement } from "@webmorph/dom-engine";
 import { ElementIdentityRegistry, isExtensionElement } from "@webmorph/selector-engine";
 import { DesignSystemEngine } from "@webmorph/design-system-engine";
 
+/** One element the AI can address directly through `ref`. */
+export interface OutlineNode {
+  ref: string;
+  name: string;
+  depth: number;
+  /** "WIDTHxHEIGHT@LEFT,TOP" in viewport pixels. */
+  box: string;
+  text?: string;
+  css: Record<string, string>;
+}
+
 export interface CollectedAIContext {
   scope: ContextScope;
   url: string;
   viewport: { width: number; height: number };
   selectedElement?: ElementInspection;
   selectedElements?: ElementInspection[];
+  /** Containers around the scope root, nearest first (for judging background and layout). */
+  ancestors: OutlineNode[];
+  elementOutline: OutlineNode[];
   sanitizedHtmlFenced: string;
   siblingSummary: Array<{ tag: string; selector: string; textPreview: string }>;
   designSystem: DesignSystemProfile;
@@ -37,6 +51,96 @@ export function estimateTokenCount(text: string): number {
   return Math.ceil(text.length / 4);
 }
 
+const MAX_OUTLINE_NODES = 80;
+const INHERITED_STYLES = ["color", "font-family", "font-size", "font-weight", "line-height", "letter-spacing", "text-align"];
+const OWN_STYLES = [
+  "display",
+  "position",
+  "flex-direction",
+  "justify-content",
+  "align-items",
+  "grid-template-columns",
+  "gap",
+  "padding",
+  "margin",
+  "max-width",
+  "background-color",
+  "background-image",
+  "border",
+  "border-radius",
+  "box-shadow",
+];
+const DEFAULT_STYLE_RE = /^(none|normal|auto|static|block|inline|row|0px|0px none .*|rgba\(0, 0, 0, 0\)|transparent)$/;
+
+function describeElement(
+  el: Element,
+  depth: number,
+  registry: ElementIdentityRegistry,
+  options: { root: boolean; redactEmailsAndPhones: boolean },
+): OutlineNode {
+  const win = el.ownerDocument.defaultView;
+  const cs = win?.getComputedStyle(el);
+  const parentCs = !options.root && el.parentElement ? win?.getComputedStyle(el.parentElement) : null;
+  const css: Record<string, string> = {};
+  for (const prop of OWN_STYLES) {
+    const val = cs?.getPropertyValue(prop).trim();
+    if (val && !DEFAULT_STYLE_RE.test(val)) css[prop] = val.slice(0, 160);
+  }
+  for (const prop of INHERITED_STYLES) {
+    const val = cs?.getPropertyValue(prop).trim();
+    if (val && val !== parentCs?.getPropertyValue(prop).trim()) css[prop] = val.slice(0, 160);
+  }
+  const ownText = /^(input|textarea|select)$/i.test(el.tagName)
+    ? ""
+    : Array.from(el.childNodes)
+        .filter((n) => n.nodeType === 3)
+        .map((n) => n.textContent ?? "")
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim();
+  const text = redactSensitiveText(ownText, {
+    redactEmailsAndPhones: options.redactEmailsAndPhones,
+  }).slice(0, 80);
+  const rect = el.getBoundingClientRect();
+  const classes = Array.from(el.classList).slice(0, 2);
+  return {
+    ref: registry.getOrAssignId(el),
+    name: [el.tagName.toLowerCase(), ...classes].join("."),
+    depth,
+    box: `${Math.round(rect.width)}x${Math.round(rect.height)}@${Math.round(rect.left)},${Math.round(rect.top)}`,
+    ...(text ? { text } : {}),
+    css,
+  };
+}
+
+/** An uploaded image lives in `src` as a data URL of several hundred KB; the model never needs it. */
+function inspectForAI(el: Element, registry: ElementIdentityRegistry): ElementInspection {
+  const info = inspectElement(el, registry);
+  const shorten = (values: Record<string, string>) =>
+    Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.slice(0, 500)]));
+  return {
+    ...info,
+    attributes: shorten(info.attributes),
+    computedStyles: shorten(info.computedStyles),
+    inlineStyles: shorten(info.inlineStyles),
+  };
+}
+
+function buildOutline(root: Element, registry: ElementIdentityRegistry, redactEmailsAndPhones: boolean): OutlineNode[] {
+  const nodes: OutlineNode[] = [];
+  const win = root.ownerDocument.defaultView;
+  const visit = (el: Element, depth: number): void => {
+    if (nodes.length >= MAX_OUTLINE_NODES || isExtensionElement(el)) return;
+    if (/^(script|style|noscript|template|link|meta)$/i.test(el.tagName)) return;
+    if (win?.getComputedStyle(el).display === "none") return;
+    nodes.push(describeElement(el, depth, registry, { root: depth === 0, redactEmailsAndPhones }));
+    if (el.tagName.toLowerCase() === "svg") return;
+    for (const child of Array.from(el.children)) visit(child, depth + 1);
+  };
+  visit(root, 0);
+  return nodes;
+}
+
 function serializeRedactedSubtree(
   el: Element,
   privacy: PrivacySettings,
@@ -48,6 +152,13 @@ function serializeRedactedSubtree(
   // Remove extension UI nodes and scripts/styles
   for (const node of Array.from(clone.querySelectorAll('[data-webmorph-ui="true"], script, style, noscript'))) {
     node.remove();
+  }
+
+  // Vector paths, embedded images and srcsets burn the budget without telling the model anything
+  for (const svg of Array.from(clone.querySelectorAll("svg"))) svg.replaceChildren();
+  for (const node of Array.from(clone.querySelectorAll("[srcset], [src^='data:']"))) {
+    node.removeAttribute("srcset");
+    if (node.getAttribute("src")?.startsWith("data:")) node.removeAttribute("src");
   }
 
   // Redact sensitive inputs & form values
@@ -80,6 +191,11 @@ function serializeRedactedSubtree(
     c = walker.nextNode();
   }
   for (const comment of comments) comment.parentNode?.removeChild(comment);
+
+  for (const node of [clone, ...Array.from(clone.querySelectorAll("[style*='data:']"))]) {
+    const style = node.getAttribute("style");
+    if (style?.includes("data:")) node.setAttribute("style", style.replace(/url\((["']?)data:[^)]*\)/g, "url(embedded-image)"));
+  }
 
   let html = clone.outerHTML.replace(/\s{2,}/g, " ").trim();
   const afterRedact = redactSensitiveText(html, {
@@ -135,11 +251,11 @@ export class ContextEngine {
       ? options.selectedElement
       : null;
 
-    const selectedInspection = selectedEl ? inspectElement(selectedEl, registry) : undefined;
+    const selectedInspection = selectedEl ? inspectForAI(selectedEl, registry) : undefined;
     const selectedInspections = options.selectedElements
       ?.filter((e) => !isExtensionElement(e))
       .slice(0, 8)
-      .map((e) => inspectElement(e, registry));
+      .map((e) => inspectForAI(e, registry));
 
     let scopeRoot: Element = doc.body ?? doc.documentElement;
     if (scope === "selected-element" && selectedEl) {
@@ -153,6 +269,16 @@ export class ContextEngine {
     const serialized = serializeRedactedSubtree(scopeRoot, privacy, maxHtmlChars);
     const injectionSignals = detectPromptInjectionSignals(serialized.html);
     const fencedHtml = fenceUntrustedContent(`DOM:${scope}`, serialized.html);
+
+    const elementOutline = buildOutline(scopeRoot, registry, privacy.redactEmailsAndPhones);
+    const ancestors: OutlineNode[] = [];
+    for (let a = scopeRoot.parentElement; a && ancestors.length < 3; a = a.parentElement) {
+      const { text: _text, ...node } = describeElement(a, 0, registry, {
+        root: true,
+        redactEmailsAndPhones: privacy.redactEmailsAndPhones,
+      });
+      ancestors.push(node);
+    }
 
     const siblingSummary: CollectedAIContext["siblingSummary"] = [];
     if (selectedEl?.parentElement) {
@@ -172,6 +298,7 @@ export class ContextEngine {
 
     const approxPayload = JSON.stringify({
       fencedHtml,
+      elementOutline,
       selectedInspection: selectedInspection
         ? {
             selector: selectedInspection.selector,
@@ -190,6 +317,8 @@ export class ContextEngine {
       viewport,
       selectedElement: selectedInspection,
       selectedElements: selectedInspections,
+      ancestors,
+      elementOutline,
       sanitizedHtmlFenced: fencedHtml,
       siblingSummary,
       designSystem,

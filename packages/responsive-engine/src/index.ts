@@ -117,11 +117,13 @@ export class ResponsiveEngine {
       }));
   }
 
-  generateCss(): string {
+  /** `important` is for the live page, where the editor's inline styles would otherwise always win. */
+  generateCss(options: { important?: boolean } = {}): string {
+    const suffix = options.important ? " !important" : "";
     const blocks: string[] = [];
     for (const rule of this.rules) {
       const decls = Object.entries(rule.properties)
-        .map(([k, v]) => `    ${k}: ${v};`)
+        .map(([k, v]) => `    ${k}: ${v}${suffix};`)
         .join("\n");
       const inner = `  ${rule.selector} {\n${decls}\n  }`;
       if (rule.containerQuery) {
@@ -130,7 +132,7 @@ export class ResponsiveEngine {
         blocks.push(`@media ${rule.mediaQuery} {\n${inner}\n}`);
       } else {
         blocks.push(`${rule.selector} {\n${Object.entries(rule.properties)
-          .map(([k, v]) => `  ${k}: ${v};`)
+          .map(([k, v]) => `  ${k}: ${v}${suffix};`)
           .join("\n")}\n}`);
       }
     }
@@ -139,7 +141,7 @@ export class ResponsiveEngine {
 
   flush(doc: Document): void {
     let styleEl = doc.getElementById(this.sheetId) as HTMLStyleElement | null;
-    const css = this.generateCss();
+    const css = this.generateCss({ important: true });
     if (!css) {
       styleEl?.remove();
       return;

@@ -549,6 +549,28 @@ export function validateEditOperationSecurity(rawOp: unknown): OperationSecurity
   };
 }
 
+/**
+ * Validates an AI plan but drops individual bad operations (reported as warnings)
+ * instead of discarding the whole design. Fails when nothing usable is left.
+ */
+export function salvageAIEditPlan(rawPlan: unknown): ReturnType<typeof validateAIEditPlanSecurity> {
+  const strict = validateAIEditPlanSecurity(rawPlan);
+  const rawOps = (rawPlan as { operations?: unknown } | null)?.operations;
+  if (strict.valid || !Array.isArray(rawOps)) return strict;
+
+  const skipped: string[] = [];
+  const operations = rawOps.filter((op) => {
+    const check = validateEditOperationSecurity(op);
+    if (!check.valid) skipped.push(`Skipped invalid operation: ${check.errors.join("; ")}`);
+    return check.valid;
+  });
+  if (operations.length === 0) return strict;
+
+  const result = validateAIEditPlanSecurity({ ...(rawPlan as object), operations });
+  if (result.plan) result.plan.warnings.push(...skipped);
+  return result;
+}
+
 export function validateAIEditPlanSecurity(rawPlan: unknown) {
   const stripped = stripPrototypePollution(rawPlan);
   const parsed = AIEditPlanSchema.safeParse(stripped);

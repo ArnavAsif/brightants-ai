@@ -632,3 +632,10 @@ export function createApiApp(options: ApiAppOptions = {}): Hono {
 
   return app;
 }
+
+export const config = {
+  maxDuration: 60,
+};
+
+// Default export for Vercel's native Hono runtime (which prioritizes src/app.ts)
+export default createApiApp();

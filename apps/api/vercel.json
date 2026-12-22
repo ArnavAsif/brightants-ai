@@ -4,7 +4,7 @@
   "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
   "buildCommand": "cd ../.. && pnpm --filter @webmorph/api... build",
   "functions": {
-    "src/index.ts": {
+    "src/app.ts": {
       "maxDuration": 60
     }
   }

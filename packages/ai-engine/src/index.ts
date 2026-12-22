@@ -437,15 +437,28 @@ export function buildSystemPromptForStructuredEdits(): string {
     "   - insertIcon requires: { type: 'insertIcon', target: 'selected-element', position: 'inside-end' | 'inside-start', icon: 'arrow-right' | 'arrow-up-right' | 'sparkles' | 'check', size: 16 }",
     "   - insertSection requires: { type: 'insertSection', target: 'selected-section' | 'document-body', position: 'after', sectionType: 'hero' | 'features' | 'testimonials' | 'pricing' | 'faq' | 'cta' }",
     "5. Match the website's extracted DesignSystemProfile tokens unless the user explicitly asks to override them.",
-    "6. If the request is destructive or ambiguous, set requiresClarification: true with a focused clarificationQuestion and empty operations[].",
+    "6. Understand requests written in English, Bengali (বাংলা), or Banglish (Bengali in Latin script). When asked to make a section or element look cool/modern/redesigned, apply cohesive, high-contrast, modern styling (typography, spacing, subtle shadows/gradients/borders, rounded corners) using setStyle operations.",
+    "7. If the request is destructive or completely ambiguous, set requiresClarification: true with a focused clarificationQuestion and empty operations[].",
   ].join("\n");
 }
 
 export function extractJsonPlanFromText(raw: string): unknown {
   const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new Error("AI provider returned an empty response.");
+  }
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = fenced?.[1]?.trim() ?? trimmed;
-  return JSON.parse(candidate);
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    const start = candidate.indexOf("{");
+    const end = candidate.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      return JSON.parse(candidate.slice(start, end + 1));
+    }
+    throw new Error("AI provider returned incomplete JSON. Please retry.");
+  }
 }
 
 export interface GatewayStreamCallbacks {

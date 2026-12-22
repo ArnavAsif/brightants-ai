@@ -362,6 +362,7 @@ export function createApiApp(options: ApiAppOptions = {}): Hono {
         modelConfig: req.modelConfig,
         prompt: req.prompt,
         contextJson: JSON.stringify(req.context).slice(0, 20_000),
+        conversationHistory: req.conversationHistory,
         signal: controller.signal,
       });
 

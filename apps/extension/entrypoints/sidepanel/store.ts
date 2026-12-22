@@ -226,7 +226,7 @@ export const useSidePanelStore = create<SidePanelStore>((set, get) => ({
   modelConfig: {
     provider: "gemini",
     model: "auto",
-    maxTokens: 2048,
+    maxTokens: 8192,
     temperature: 0.2,
     taskTier: "small",
   },

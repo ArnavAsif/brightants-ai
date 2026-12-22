@@ -160,12 +160,19 @@ export async function invokeAIProvider(options: {
   modelConfig: AIModelConfig;
   prompt: string;
   contextJson: string;
+  conversationHistory?: Array<{ role: "user" | "assistant"; content: string }>;
   signal?: AbortSignal;
 }): Promise<{ rawText: string; resolvedModel?: string }> {
-  const { modelConfig, prompt, contextJson, signal } = options;
+  const { modelConfig, prompt, contextJson, conversationHistory, signal } = options;
   const modelId = assertValidModelId(modelConfig.model);
   const systemPrompt = buildSystemPromptForStructuredEdits();
-  const userMessage = `User Request: ${prompt}\n\nContext JSON:\n${contextJson}`;
+  const recentHistory = (conversationHistory ?? [])
+    .filter((m) => m.content && !/cannot reach|unexpected end|error/i.test(m.content))
+    .slice(-6)
+    .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content.slice(0, 400)}`)
+    .join("\n");
+  const historyBlock = recentHistory ? `Recent Conversation:\n${recentHistory}\n\n` : "";
+  const userMessage = `${historyBlock}User Request: ${prompt}\n\nContext JSON:\n${contextJson}`;
   const isServerless = Boolean(process.env["VERCEL"]);
 
   switch (modelConfig.provider) {
@@ -247,6 +254,8 @@ export async function invokeAIProvider(options: {
     case "gemini": {
       const apiKey = process.env["GEMINI_API_KEY"];
       if (!apiKey) throw new Error("GEMINI_API_KEY is not configured on the backend gateway.");
+      // Thinking models count internal reasoning against maxOutputTokens; ensure generous headroom
+      const geminiMaxTokens = Math.min(32_768, Math.max(modelConfig.maxTokens, 8192));
       const callGemini = async (targetModel: string) =>
         fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent`,
@@ -263,7 +272,7 @@ export async function invokeAIProvider(options: {
               contents: [{ role: "user", parts: [{ text: userMessage }] }],
               generationConfig: {
                 temperature: modelConfig.temperature,
-                maxOutputTokens: modelConfig.maxTokens,
+                maxOutputTokens: geminiMaxTokens,
                 responseMimeType: "application/json",
               },
             }),
@@ -272,40 +281,69 @@ export async function invokeAIProvider(options: {
 
       const candidates = resolveGeminiModelChain(modelId);
       let lastStatus = 500;
-      let res: Response | null = null;
-      let usedModel = candidates[0] ?? DEFAULT_GEMINI_MODEL;
+      let lastErrorMessage: string | null = null;
 
       for (const candidate of candidates) {
         if (signal?.aborted) {
           throw signal.reason instanceof Error ? signal.reason : new Error("Request aborted");
         }
-        usedModel = candidate;
-        res = await callGemini(candidate);
-        if (res.ok) {
-          break;
+        const res = await callGemini(candidate);
+        if (!res.ok) {
+          lastStatus = res.status;
+          // Auto-fallback on rate-limit (429), overloaded (503), or unavailable model (404)
+          if (res.status === 429 || res.status === 503 || res.status === 404) {
+            console.warn(
+              `[brightants-api] gemini model "${candidate}" returned HTTP ${res.status}; trying next fallback`,
+            );
+            continue;
+          }
+          console.error(`[brightants-api] gemini error HTTP ${res.status}`);
+          throw new Error(summarizeProviderError("Gemini", res.status));
         }
-        lastStatus = res.status;
-        // Auto-fallback on rate-limit (429), overloaded (503), or unavailable model (404)
-        if (res.status === 429 || res.status === 503 || res.status === 404) {
-          console.warn(
-            `[brightants-api] gemini model "${candidate}" returned HTTP ${res.status}; trying next fallback`,
-          );
-          continue;
+
+        const json = (await res.json()) as {
+          candidates?: Array<{
+            finishReason?: string;
+            content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+          }>;
+        };
+        const firstCandidate = json.candidates?.[0];
+        const parts = firstCandidate?.content?.parts ?? [];
+        // Exclude internal thought parts emitted by Gemini thinking models
+        const answerParts = parts
+          .filter((p) => !p.thought && typeof p.text === "string")
+          .map((p) => p.text ?? "");
+        const rawText = (
+          answerParts.length > 0 ? answerParts : parts.map((p) => p.text ?? "")
+        )
+          .join("")
+          .trim();
+
+        // Validate that response looks like complete JSON; if truncated/empty, try next fallback model
+        let isValidJson = false;
+        if (rawText) {
+          try {
+            const stripped = rawText.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
+            JSON.parse(stripped);
+            isValidJson = true;
+          } catch {
+            isValidJson = false;
+          }
         }
-        break;
+
+        if (isValidJson) {
+          return { rawText, resolvedModel: candidate };
+        }
+
+        lastErrorMessage = `Gemini (${candidate}) returned an incomplete response (${firstCandidate?.finishReason ?? "empty"}).`;
+        console.warn(`[brightants-api] ${lastErrorMessage} Trying next fallback.`);
       }
 
-      if (!res || !res.ok) {
-        console.error(`[brightants-api] gemini error HTTP ${lastStatus}`);
-        throw new Error(summarizeProviderError("Gemini", lastStatus));
+      if (lastErrorMessage) {
+        throw new Error(lastErrorMessage);
       }
-      const json = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      return {
-        rawText: json.candidates?.[0]?.content?.parts?.[0]?.text ?? "",
-        resolvedModel: usedModel,
-      };
+      console.error(`[brightants-api] gemini error HTTP ${lastStatus}`);
+      throw new Error(summarizeProviderError("Gemini", lastStatus));
     }
 
     case "ollama": {

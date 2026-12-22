@@ -207,11 +207,37 @@ describe("Vercel Serverless API Security & Readiness Suite", () => {
         return new Response(JSON.stringify({ error: "quota" }), { status: 429 });
       }
       if (model === "gemini-helium") {
-        return new Response(JSON.stringify({ error: "overloaded" }), { status: 503 });
+        // Simulate thinking-model truncation (MAX_TOKENS -> incomplete JSON)
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                finishReason: "MAX_TOKENS",
+                content: {
+                  parts: [
+                    { thought: true, text: "thinking about layout..." },
+                    { text: '{"summary":"Truncated' },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
       }
       return new Response(
         JSON.stringify({
-          candidates: [{ content: { parts: [{ text: '{"summary":"Styled","operations":[]}' }] } }],
+          candidates: [
+            {
+              finishReason: "STOP",
+              content: {
+                parts: [
+                  { thought: true, text: "internal reasoning" },
+                  { text: '{"summary":"Styled","operations":[]}' },
+                ],
+              },
+            },
+          ],
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );

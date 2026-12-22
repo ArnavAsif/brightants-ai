@@ -24,6 +24,7 @@ import { DynamicDomReconciler, type ConflictNotice } from "./reconciler.js";
 export * from "./icons.js";
 export * from "./templates.js";
 export * from "./reconciler.js";
+export * from "./change-report.js";
 
 interface AppliedUndoHandle {
   undo: () => void;
@@ -557,7 +558,7 @@ export class PatchEngine {
 
         return {
           ok: true,
-          proposedState: { icon: op.icon, position: op.position },
+          proposedState: { icon: op.icon, position: op.position, editorId: this.registry.getOrAssignId(svgEl) },
           handle: {
             operationId,
             undo: () => svgEl.remove(),
@@ -619,7 +620,11 @@ export class PatchEngine {
         const insertedNode = createdEl;
         return {
           ok: true,
-          proposedState: { tagName: insertedNode.tagName.toLowerCase(), position: op.position },
+          proposedState: {
+            tagName: insertedNode.tagName.toLowerCase(),
+            position: op.position,
+            editorId: this.registry.getOrAssignId(insertedNode),
+          },
           handle: {
             operationId,
             undo: () => {
@@ -669,6 +674,7 @@ export class PatchEngine {
           proposedState: {
             sectionType: op.sectionType,
             requiresBackend: built.requiresBackend,
+            editorId: this.registry.getOrAssignId(sectionEl),
           },
           handle: {
             operationId,
@@ -796,7 +802,7 @@ export class PatchEngine {
         insertNodeAtPosition(el, clone, op.position);
         return {
           ok: true,
-          proposedState: { duplicated: true, position: op.position },
+          proposedState: { duplicated: true, position: op.position, editorId: this.registry.getOrAssignId(clone) },
           handle: {
             operationId,
             undo: () => clone.remove(),

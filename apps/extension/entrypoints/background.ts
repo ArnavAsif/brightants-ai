@@ -7,9 +7,14 @@ import {
 } from "@webmorph/shared-schema";
 import { createActionableError } from "@webmorph/diagnostics";
 import { isRestrictedUrl } from "@webmorph/dom-engine";
-import { emulateViewport, onEmulationCancelled, stopAllEmulation } from "../device-emulation.js";
+import type { CaptureStart, ChangeReport, Rect } from "../change-report.js";
+import { emulateViewport, onEmulationCancelled, stopAllEmulation, withPageCamera } from "../device-emulation.js";
 
 const DOCK_STORAGE_KEY = "brightants_panel_dock";
+/** Wide enough to read when printed, small enough for the 10 MB of session storage. */
+const REPORT_IMAGE_WIDTH = 1400;
+// shortcut: later areas are listed without pictures, raise it if reports often have more
+const REPORT_MAX_PICTURED_AREAS = 12;
 
 export default defineBackground(() => {
   async function readDock(): Promise<PanelDock> {
@@ -175,6 +180,59 @@ export default defineBackground(() => {
             error: createActionableError(
               "DISCONNECTED_COMPONENT",
               `Device preview could not start: ${err instanceof Error ? err.message : String(err)}`,
+            ),
+          }),
+        );
+      return true;
+    }
+
+    if (msg.type === "CREATE_CHANGE_REPORT") {
+      const create = async (): Promise<ExtensionResponse> => {
+        const tab = await getTargetTab(sender);
+        if (!tab?.id || isRestrictedUrl(tab.url ?? "").restricted) return relayToTab(tab, msg);
+        const step = (name: "start" | "original" | "end") =>
+          relayToTab(tab, { type: "CHANGE_REPORT_STEP", step: name });
+
+        return withPageCamera(tab.id, async (shoot) => {
+          try {
+            const started = await step("start");
+            if (!started.ok) return started;
+            const { title, url, pixelRatio, areas, rects } = started.data as CaptureStart;
+            const shootAll = async (list: (Rect | null)[]) => {
+              const shots: (string | undefined)[] = [];
+              for (const rect of list.slice(0, REPORT_MAX_PICTURED_AREAS)) {
+                const scale = rect && Math.min(1, REPORT_IMAGE_WIDTH / (rect.width * pixelRatio));
+                shots.push(rect && scale ? await shoot({ ...rect, scale }) : undefined);
+              }
+              return shots;
+            };
+            const after = await shootAll(rects);
+            const original = await step("original");
+            if (!original.ok) return original;
+            const before = await shootAll(original.data as (Rect | null)[]);
+
+            const report: ChangeReport = {
+              title,
+              url,
+              createdAt: Date.now(),
+              areas: areas.map((area, i) => ({ ...area, before: before[i], after: after[i] })),
+            };
+            await chrome.storage.session.set({ change_report: report });
+            await chrome.tabs.create({ url: "report.html", index: tab.index + 1, windowId: tab.windowId });
+            return { ok: true };
+          } finally {
+            await step("end");
+          }
+        });
+      };
+      create()
+        .then(sendResponse)
+        .catch((err) =>
+          sendResponse({
+            ok: false,
+            error: createActionableError(
+              "DISCONNECTED_COMPONENT",
+              `The report could not be made: ${err instanceof Error ? err.message : String(err)}`,
             ),
           }),
         );

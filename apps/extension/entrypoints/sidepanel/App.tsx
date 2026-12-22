@@ -18,6 +18,7 @@ import {
   DollarSign,
   Expand,
   Eye,
+  FileText,
   EyeOff,
   GitBranch,
   Globe,
@@ -123,6 +124,7 @@ import {
   sendExtensionMessage,
   useSidePanelStore,
   validateGatewayUrl,
+  type ChatEntry,
   type EditorRemoteState,
   type SidePanelTab,
 } from "./store.js";
@@ -255,6 +257,7 @@ export function App(): React.JSX.Element {
   const [exportArtifact, setExportArtifact] = useState<ExportArtifact | null>(null);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [revisions, setRevisions] = useState<RevisionRecord[]>([]);
+  const [reportBusy, setReportBusy] = useState(false);
   const [comments, setComments] = useState<FeedbackComment[]>([]);
   const [newCommentText, setNewCommentText] = useState("");
   const [activeBreakpoint, setActiveBreakpoint] = useState<BreakpointName>("global");
@@ -448,6 +451,14 @@ export function App(): React.JSX.Element {
     });
   }
 
+  // The header buttons and Ctrl+Z undo AI edits too, so the page's history decides what a message shows
+  const isInHistory = (msg: ChatEntry) =>
+    editor.history.transactions.some((tx) => tx.transactionId === msg.transactionId);
+  const isUndone = (msg: ChatEntry) =>
+    Boolean(msg.transactionId) &&
+    !isInHistory(msg) &&
+    (msg.status === "applied" || (msg.status === "ready" && !editor.hasPendingPreview));
+
   async function runCommand(type: "UNDO" | "REDO"): Promise<void> {
     const r = await sendExtensionMessage<EditorRemoteState>({ type });
     if (r.ok && r.data) store.setEditorState(r.data);
@@ -489,6 +500,7 @@ export function App(): React.JSX.Element {
     store.updateChatEntry(entryId, {
       content: `${note}${plan.summary} (${applied} change${applied === 1 ? "" : "s"} previewing live${skipped > 0 ? `, ${skipped} skipped` : ""})`,
       plan,
+      transactionId: res.data?.transaction?.transactionId,
       status: "ready",
     });
   }
@@ -694,6 +706,13 @@ export function App(): React.JSX.Element {
     });
     setRevisions((prev) => [rev, ...prev]);
     await loadProjects();
+  }
+
+  async function createChangeReport(): Promise<void> {
+    setReportBusy(true);
+    const res = await sendExtensionMessage({ type: "CREATE_CHANGE_REPORT" });
+    setReportBusy(false);
+    store.setLastError(res.error ?? null);
   }
 
   async function runExport(fmt: ExportFormat): Promise<void> {
@@ -1628,6 +1647,7 @@ export function App(): React.JSX.Element {
                     <div className="whitespace-pre-wrap">{msg.content}</div>
                     {msg.plan &&
                       msg.status === "ready" &&
+                      editor.hasPendingPreview &&
                       !msg.plan.requiresClarification &&
                       msg.plan.operations.length > 0 && (
                         <div className="flex items-center gap-1.5 pt-1">
@@ -1666,7 +1686,8 @@ export function App(): React.JSX.Element {
                       (msg.plan.requiresClarification || msg.plan.operations.length === 0) && (
                         <WmBadge tone="info">Clarification needed</WmBadge>
                       )}
-                    {msg.status === "applied" && (
+                    {isUndone(msg) && <WmBadge tone="neutral">Undone</WmBadge>}
+                    {isInHistory(msg) && (
                       <div className="flex items-center gap-1.5 pt-1">
                         <WmBadge tone="success">Applied</WmBadge>
                         <WmButton
@@ -1938,6 +1959,21 @@ export function App(): React.JSX.Element {
 
           {activeTab === "revisions" && (
             <div className="space-y-2.5">
+              <Card title="Change report" Icon={FileText} tone="violet">
+                <p className="wm-muted">
+                  Before and after pictures with a list of everything that is different now. Undone
+                  changes are left out. Save it as a PDF to send to a client.
+                </p>
+                <WmButton
+                  size="xs"
+                  variant="primary"
+                  disabled={reportBusy || editor.history.undoCount === 0}
+                  onClick={() => void createChangeReport()}
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  {reportBusy ? "Taking pictures…" : "Create report"}
+                </WmButton>
+              </Card>
               <Card title="Changes in this session" Icon={History} tone="blue">
                 {editor.history.transactions.length === 0 ? (
                   <p className="wm-muted">

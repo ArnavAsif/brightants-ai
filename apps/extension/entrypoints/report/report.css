@@ -1,0 +1,21 @@
+@import "../sidepanel/style.css";
+
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+@media print {
+  .report-page {
+    max-width: none;
+    padding: 0;
+  }
+  .report-body {
+    background: none;
+  }
+}
+
+.report-body {
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}

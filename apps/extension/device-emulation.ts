@@ -29,6 +29,32 @@ export async function emulateViewport(tabId: number, width: number | null): Prom
   await chrome.debugger.sendCommand(target, "Emulation.setScrollbarsHidden", { hidden: width <= 1024 });
 }
 
+/**
+ * Takes pictures of any part of the page, also below the fold.
+ * A running device preview is already attached and stays on, so the pictures show that device.
+ */
+export async function withPageCamera<T>(
+  tabId: number,
+  work: (shoot: (clip: { x: number; y: number; width: number; height: number; scale: number }) => Promise<string>) => Promise<T>,
+): Promise<T> {
+  const target = { tabId };
+  const alreadyAttached = emulated.has(tabId);
+  if (!alreadyAttached) await chrome.debugger.attach(target, "1.3");
+  try {
+    return await work(async (clip) => {
+      const shot = (await chrome.debugger.sendCommand(target, "Page.captureScreenshot", {
+        format: "jpeg",
+        quality: 82,
+        captureBeyondViewport: true,
+        clip,
+      })) as { data: string };
+      return `data:image/jpeg;base64,${shot.data}`;
+    });
+  } finally {
+    if (!alreadyAttached) await chrome.debugger.detach(target).catch(() => {});
+  }
+}
+
 export async function stopAllEmulation(): Promise<void> {
   await Promise.all([...emulated].map((tabId) => emulateViewport(tabId, null)));
 }

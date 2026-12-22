@@ -20,6 +20,7 @@ import { DesignSystemEngine } from "@webmorph/design-system-engine";
 import { ContextEngine } from "@webmorph/context-engine";
 import { exportChanges, type ExportFormat } from "@webmorph/code-exporter";
 import { createActionableError, DiagnosticsCollector } from "@webmorph/diagnostics";
+import { ChangeReportCapture } from "../change-report.js";
 
 export default defineContentScript({
   matches: ["https://*/*", "http://*/*"],
@@ -181,6 +182,7 @@ export default defineContentScript({
     const DOCK_SESSION_KEY = "brightants-dock";
     let dockHost: HTMLDivElement | null = null;
     let undoDockSpace: (() => void) | null = null;
+    let redoDockSpace: (() => void) | null = null;
 
     /** Shows the panel in a frame along one edge and makes room for it, or removes it (null). */
     function setPageDock(dock: PageDock | null, savedSize?: number): void {
@@ -188,6 +190,7 @@ export default defineContentScript({
       dockHost = null;
       undoDockSpace?.();
       undoDockSpace = null;
+      redoDockSpace = null;
       toolbarMargin = "";
       if (toolbarEl) toolbarEl.style.margin = toolbarMargin;
       try {
@@ -254,6 +257,7 @@ export default defineContentScript({
         };
       });
 
+      redoDockSpace = () => resize(size);
       resize(savedSize ?? (vertical ? 380 : 350));
       save();
       html.appendChild(dockHost);
@@ -535,9 +539,22 @@ export default defineContentScript({
       }
     }
 
-    /** A pending preview sits on top of the history, so it is the first thing to undo. */
+    const reportCapture = new ChangeReportCapture(patchEngine, () => {
+      if (shadowHost) shadowHost.style.display = "none";
+      if (dockHost) dockHost.style.display = "none";
+      undoDockSpace?.();
+      return () => {
+        if (shadowHost) shadowHost.style.display = "";
+        redoDockSpace?.();
+        scheduleOverlaySync();
+      };
+    });
+
+    /** Unfinished typing and an unapplied AI preview join the history first, so redo can bring them back. */
     function undoLatest(): void {
-      if (!patchEngine.rejectPreview()) patchEngine.history.undo();
+      finishInlineTextEdit();
+      patchEngine.commitPreview();
+      patchEngine.history.undo();
     }
 
     function setMode(nextMode: "edit" | "interact" | "preview" | "client-meeting"): void {
@@ -739,6 +756,40 @@ export default defineContentScript({
             scheduleOverlaySync();
             sendResponse({ ok: true, data: getEditorStatePayload() });
             return false;
+
+          case "CHANGE_REPORT_STEP": {
+            const run = async (): Promise<ExtensionResponse> => {
+              if (msg.step === "end") {
+                reportCapture.end();
+                return { ok: true };
+              }
+              if (msg.step === "original") return { ok: true, data: await reportCapture.showOriginal() };
+              finishInlineTextEdit();
+              if (patchEngine.hasPendingPreview()) {
+                return {
+                  ok: false,
+                  error: { code: "VALIDATION_ERROR", message: "Apply or reject the AI preview first, then make the report." },
+                };
+              }
+              const started = await reportCapture.start();
+              return started
+                ? { ok: true, data: started }
+                : {
+                    ok: false,
+                    error: {
+                      code: "VALIDATION_ERROR",
+                      message: "The page is the same as the original, so there is nothing to report.",
+                    },
+                  };
+            };
+            run()
+              .then(sendResponse)
+              .catch((err) => {
+                reportCapture.end();
+                sendResponse({ ok: false, error: createActionableError("DISCONNECTED_COMPONENT", String(err)) });
+              });
+            return true;
+          }
 
           case "CLOSE_PANEL": {
             const closed = dockHost !== null;

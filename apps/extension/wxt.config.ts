@@ -11,8 +11,8 @@ export default defineConfig({
     short_name: "BrightAnts AI",
     description:
       "Edit any website. Visually. Intelligently. Instantly. Real-time visual & AI website editor with code export and local source sync.",
-    version: "0.3.0",
-    // "debugger" drives the device preview; Chrome does not allow it to be optional
+    version: "0.4.0",
+    // "debugger" drives the device preview and takes the pictures of a change report; Chrome does not allow it to be optional
     permissions: ["activeTab", "sidePanel", "storage", "scripting", "debugger"],
     // "<all_urls>" is what captureVisibleTab needs; requested only when the user turns on AI screenshots
     optional_host_permissions: ["https://*/*", "http://*/*", "<all_urls>"],

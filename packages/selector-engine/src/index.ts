@@ -40,12 +40,10 @@ export class ElementIdentityRegistry {
   getById(editorId: string): Element | null {
     const ref = this.idToEl.get(editorId);
     if (!ref) return null;
-    const el = ref.deref() ?? null;
-    if (!el || !el.isConnected) {
-      this.idToEl.delete(editorId);
-      return null;
-    }
-    return el;
+    const el = ref.deref();
+    if (!el) this.idToEl.delete(editorId);
+    // A detached element keeps its id: undo may put it back
+    return el?.isConnected ? el : null;
   }
 
   registerExplicitId(el: Element, editorId: string): void {

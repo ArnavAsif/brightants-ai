@@ -61,6 +61,10 @@ export const ExtensionMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("GET_DIAGNOSTICS") }),
   z.object({ type: z.literal("EXPORT_CHANGES"), format: z.string() }),
   z.object({ type: z.literal("CAPTURE_TAB_SCREENSHOT") }),
+  /** Panel to background: builds the before/after report and opens it in a new tab. */
+  z.object({ type: z.literal("CREATE_CHANGE_REPORT") }),
+  /** Background to page: which state the page must show while its pictures are taken. */
+  z.object({ type: z.literal("CHANGE_REPORT_STEP"), step: z.enum(["start", "original", "end"]) }),
   z.object({
     type: z.literal("LOCK_ELEMENT"),
     editorId: z.string(),

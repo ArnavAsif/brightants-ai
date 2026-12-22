@@ -2,6 +2,11 @@
 
 All notable changes to BrightAnts AI are documented in this file.
 
+## [0.4.0] - 2026-12-22
+
+- New change report: before and after pictures with a list of what is different now, ready to save as a PDF
+- Redo works again after undoing an AI edit that was not applied yet, and after undoing text while typing
+
 ## [0.3.0] - 2026-12-22
 
 - New colorful design in light and dark, with cards, colored icons and Style/Layout/Content/Advanced tabs

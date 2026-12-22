@@ -1,0 +1,36 @@
+{
+  "name": "@webmorph/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "build:vercel": "cd ../.. && pnpm --filter @webmorph/api... build",
+    "start": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.121.0",
+    "@webmorph/ai-engine": "workspace:*",
+    "@webmorph/context-engine": "workspace:*",
+    "@webmorph/security-engine": "workspace:*",
+    "@webmorph/shared-schema": "workspace:*",
+    "@webmorph/utils": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.4",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.18.2"
+  }
+}

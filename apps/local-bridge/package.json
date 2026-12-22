@@ -1,0 +1,24 @@
+{
+  "name": "@webmorph/local-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "@webmorph/security-engine": "workspace:*",
+    "@webmorph/shared-schema": "workspace:*",
+    "@webmorph/source-mapper": "workspace:*",
+    "@webmorph/utils": "workspace:*",
+    "hono": "^5.0.4",
+    "zod": "^4.6.7"
+  }
+}

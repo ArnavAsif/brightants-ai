@@ -1,0 +1,46 @@
+{
+  "name": "@webmorph/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "typecheck": "wxt prepare && tsc --noEmit",
+    "clean": "node -e \"require('fs').rmSync('.output',{recursive:true,force:true});require('fs').rmSync('.wxt',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@webmorph/ai-engine": "workspace:*",
+    "@webmorph/animation-engine": "workspace:*",
+    "@webmorph/code-exporter": "workspace:*",
+    "@webmorph/context-engine": "workspace:*",
+    "@webmorph/design-system-engine": "workspace:*",
+    "@webmorph/diagnostics": "workspace:*",
+    "@webmorph/dom-engine": "workspace:*",
+    "@webmorph/history-engine": "workspace:*",
+    "@webmorph/layout-engine": "workspace:*",
+    "@webmorph/patch-engine": "workspace:*",
+    "@webmorph/persistence-engine": "workspace:*",
+    "@webmorph/responsive-engine": "workspace:*",
+    "@webmorph/security-engine": "workspace:*",
+    "@webmorph/selector-engine": "workspace:*",
+    "@webmorph/shared-schema": "workspace:*",
+    "@webmorph/style-engine": "workspace:*",
+    "@webmorph/ui": "workspace:*",
+    "@webmorph/utils": "workspace:*",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/chrome": "^0.3.10",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@wxt-dev/module-react": "^1.2.2",
+    "tailwindcss": "^4.3.5",
+    "wxt": "^0.21.5"
+  }
+}

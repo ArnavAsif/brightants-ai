@@ -1,0 +1,14 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+minimumReleaseAgeExclude:
+  - hono@5.0.4
+  - vite@8.4.5
+  - "@supabase/auth-js@2.121.0"
+  - "@supabase/functions-js@2.121.0"
+  - "@supabase/postgrest-js@2.121.0"
+  - "@supabase/realtime-js@2.121.0"
+  - "@supabase/storage-js@2.121.0"
+  - "@supabase/supabase-js@2.121.0"
+allowBuilds:
+  esbuild: true

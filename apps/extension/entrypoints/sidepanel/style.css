@@ -1,0 +1,11 @@
+@import "tailwindcss";
+@source "../../../../packages/ui/src";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    font-size: 12px;
+  }
+}

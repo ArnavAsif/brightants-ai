@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "hono",
+  "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
+  "buildCommand": "cd ../.. && pnpm --filter @webmorph/api... build",
+  "functions": {
+    "src/index.ts": {
+      "maxDuration": 60
+    }
+  }
+}

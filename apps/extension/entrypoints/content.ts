@@ -1,0 +1,739 @@
+import {
+  ExtensionMessageSchema,
+  type ElementInspection,
+  type ExtensionResponse,
+  type PatchTransaction,
+} from "@webmorph/shared-schema";
+import { ElementIdentityRegistry, isExtensionElement, resolveTargetReference } from "@webmorph/selector-engine";
+import {
+  buildLayerTree,
+  generateCapabilityReport,
+  getElementBoundingBox,
+  inspectElement,
+  navigateRelativeElement,
+  pickDeepestElementAtPoint,
+} from "@webmorph/dom-engine";
+import { analyzeDragStrategy, computeResizeStyles } from "@webmorph/layout-engine";
+import { PatchEngine } from "@webmorph/patch-engine";
+import { DesignSystemEngine } from "@webmorph/design-system-engine";
+import { ContextEngine } from "@webmorph/context-engine";
+import { exportChanges, type ExportFormat } from "@webmorph/code-exporter";
+import { createActionableError, DiagnosticsCollector } from "@webmorph/diagnostics";
+
+export default defineContentScript({
+  matches: ["https://*/*", "http://*/*"],
+  runAt: "document_idle",
+  main() {
+    const win = window as unknown as { __WEBMORPH_INITIALIZED__?: boolean };
+    if (win.__WEBMORPH_INITIALIZED__) return;
+    win.__WEBMORPH_INITIALIZED__ = true;
+
+    const registry = new ElementIdentityRegistry();
+    const designSystemEngine = new DesignSystemEngine();
+    const contextEngine = new ContextEngine();
+    const diagnostics = new DiagnosticsCollector();
+    const customLabels = new Map<string, string>();
+    const lockedIds = new Set<string>();
+
+    let enabled = false;
+    let mode: "edit" | "interact" | "preview" | "client-meeting" = "edit";
+    let hoveredElement: Element | null = null;
+    let selectedElement: Element | null = null;
+    let multiSelectedElements: Element[] = [];
+    let inlineEditingEl: HTMLElement | null = null;
+    let inlineBeforeText = "";
+
+    let shadowHost: HTMLDivElement | null = null;
+    let shadowRoot: ShadowRoot | null = null;
+    let hoverBoxEl: HTMLDivElement | null = null;
+    let selectBoxEl: HTMLDivElement | null = null;
+    let toolbarEl: HTMLDivElement | null = null;
+    let rafHandle = 0;
+
+    const patchEngine = new PatchEngine({
+      doc: document,
+      registry,
+      designSystemProvider: () => designSystemEngine.extract(document),
+      onConflict: (notice) => {
+        diagnostics.record("warn", "patch-engine", notice.reason, "FRAMEWORK_CONFLICT", {
+          selector: notice.selector,
+        });
+        emitStateUpdate();
+      },
+      onRouteChange: (nextUrl) => {
+        diagnostics.record("info", "content-script", `SPA navigation detected: ${nextUrl}`);
+        designSystemEngine.invalidate();
+        selectedElement = null;
+        patchEngine.setSelection(null);
+        scheduleOverlaySync();
+        emitStateUpdate();
+      },
+      onBatchProcessed: () => {
+        diagnostics.incrementObserverBatches(1);
+      },
+    });
+
+    function emitStateUpdate(): void {
+      try {
+        chrome.runtime.sendMessage({
+          type: "CONTENT_EVENT",
+          event: "STATE_UPDATED",
+          payload: getEditorStatePayload(),
+        });
+      } catch {
+        // Side panel may be closed
+      }
+    }
+
+    function getEditorStatePayload() {
+      const inspection: ElementInspection | null =
+        selectedElement && selectedElement.isConnected
+          ? inspectElement(selectedElement, registry, customLabels)
+          : null;
+      return {
+        enabled,
+        mode,
+        url: document.location.href,
+        title: document.title,
+        selected: inspection,
+        multiSelectedCount: multiSelectedElements.length,
+        history: patchEngine.history.getStateSummary(),
+        hasPendingPreview: patchEngine.hasPendingPreview(),
+        responsiveRules: patchEngine.responsiveEngine.getRules(),
+        conflicts: patchEngine.reconciler.getPausedConflicts(),
+      };
+    }
+
+    function mountOverlayShadowDom(): void {
+      if (shadowHost) return;
+      shadowHost = document.createElement("div");
+      shadowHost.id = "webmorph-ai-shadow-host";
+      shadowHost.setAttribute("data-webmorph-ui", "true");
+      shadowHost.style.cssText =
+        "all: initial; position: fixed; inset: 0; pointer-events: none; z-index: 2147483646;";
+      shadowRoot = shadowHost.attachShadow({ mode: "open" });
+
+      const style = document.createElement("style");
+      style.textContent = `
+        :host { all: initial; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        .wm-box { position: fixed; pointer-events: none; box-sizing: border-box; transition: transform 40ms linear; }
+        .wm-hover { border: 1.5px dashed #3b82f6; background: rgba(59, 130, 246, 0.08); }
+        .wm-select { border: 2px solid #2563eb; background: rgba(37, 99, 235, 0.05); }
+        .wm-tag {
+          position: absolute; top: -22px; left: 0; background: #2563eb; color: #fff;
+          font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 4px;
+          white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+        }
+        .wm-handle {
+          position: absolute; width: 9px; height: 9px; background: #ffffff;
+          border: 1.5px solid #2563eb; border-radius: 2px; pointer-events: auto; cursor: nwse-resize;
+        }
+        .wm-handle-se { right: -5px; bottom: -5px; }
+        .wm-toolbar {
+          position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+          pointer-events: auto; display: flex; align-items: center; gap: 4px;
+          padding: 6px 8px; background: #18181b; color: #f4f4f5;
+          border: 1px solid #3f3f46; border-radius: 10px;
+          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32); font-size: 11px;
+        }
+        .wm-btn {
+          background: transparent; color: #e4e4e7; border: 1px solid transparent;
+          border-radius: 6px; padding: 4px 8px; cursor: pointer; font-size: 11px; font-weight: 500;
+        }
+        .wm-btn:hover { background: #27272a; }
+        .wm-btn[data-active="true"] { background: #2563eb; color: #ffffff; }
+        .wm-sep { width: 1px; height: 16px; background: #3f3f46; margin: 0 2px; }
+      `;
+
+      hoverBoxEl = document.createElement("div");
+      hoverBoxEl.className = "wm-box wm-hover";
+      hoverBoxEl.style.display = "none";
+
+      selectBoxEl = document.createElement("div");
+      selectBoxEl.className = "wm-box wm-select";
+      selectBoxEl.style.display = "none";
+      const tag = document.createElement("div");
+      tag.className = "wm-tag";
+      selectBoxEl.appendChild(tag);
+
+      const handleSE = document.createElement("div");
+      handleSE.className = "wm-handle wm-handle-se";
+      handleSE.title = "Drag to resize";
+      handleSE.addEventListener("pointerdown", startResizeDrag);
+      selectBoxEl.appendChild(handleSE);
+
+      toolbarEl = document.createElement("div");
+      toolbarEl.className = "wm-toolbar";
+      toolbarEl.setAttribute("role", "toolbar");
+      toolbarEl.setAttribute("aria-label", "BrightAnts AI Floating Toolbar");
+      renderFloatingToolbar();
+
+      shadowRoot.append(style, hoverBoxEl, selectBoxEl, toolbarEl);
+      document.documentElement.appendChild(shadowHost);
+    }
+
+    function renderFloatingToolbar(): void {
+      if (!toolbarEl) return;
+      toolbarEl.replaceChildren();
+      const addBtn = (label: string, onClick: () => void, active = false) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "wm-btn";
+        btn.textContent = label;
+        btn.dataset.active = String(active);
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          onClick();
+        });
+        toolbarEl!.appendChild(btn);
+      };
+      const addSep = () => {
+        const sep = document.createElement("span");
+        sep.className = "wm-sep";
+        toolbarEl!.appendChild(sep);
+      };
+
+      addBtn("Edit", () => setMode("edit"), mode === "edit");
+      addBtn("Interact", () => setMode("interact"), mode === "interact");
+      addBtn("Preview", () => setMode("preview"), mode === "preview");
+      addSep();
+      addBtn("Parent", () => navigateSelection("parent"));
+      addBtn("Child", () => navigateSelection("child"));
+      addBtn("Text", () => startInlineTextEdit());
+      addSep();
+      addBtn("Undo", () => {
+        patchEngine.history.undo();
+        scheduleOverlaySync();
+        emitStateUpdate();
+      });
+      addBtn("Redo", () => {
+        patchEngine.history.redo();
+        scheduleOverlaySync();
+        emitStateUpdate();
+      });
+      addSep();
+      addBtn("Exit", () => setEnabled(false));
+    }
+
+    function startResizeDrag(e: PointerEvent): void {
+      if (!selectedElement || !(selectedElement instanceof HTMLElement)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const targetEl = selectedElement;
+      const startBox = getElementBoundingBox(targetEl);
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let latestW = `${Math.round(startBox.width)}px`;
+      let latestH = `${Math.round(startBox.height)}px`;
+
+      const onMove = (ev: PointerEvent) => {
+        const res = computeResizeStyles(startBox, ev.clientX - startX, ev.clientY - startY, {
+          lockAspectRatio: ev.shiftKey,
+        });
+        latestW = res.width;
+        latestH = res.height;
+        targetEl.style.width = latestW;
+        targetEl.style.height = latestH;
+        scheduleOverlaySync();
+      };
+
+      const onUp = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        patchEngine.executeTransaction(
+          [
+            {
+              type: "setStyle",
+              target: "selected-element",
+              properties: { width: latestW, height: latestH },
+              important: false,
+            },
+          ],
+          { label: `Resize to ${latestW} × ${latestH}`, source: "manual" },
+        );
+        emitStateUpdate();
+      };
+
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    }
+
+    function startInlineTextEdit(): void {
+      if (!selectedElement || !(selectedElement instanceof HTMLElement)) return;
+      if (inlineEditingEl) finishInlineTextEdit();
+      inlineEditingEl = selectedElement;
+      inlineBeforeText = selectedElement.textContent ?? "";
+      selectedElement.contentEditable = "true";
+      selectedElement.focus();
+      const onBlur = () => {
+        selectedElement?.removeEventListener("blur", onBlur);
+        finishInlineTextEdit();
+      };
+      selectedElement.addEventListener("blur", onBlur);
+    }
+
+    function finishInlineTextEdit(): void {
+      if (!inlineEditingEl) return;
+      const el = inlineEditingEl;
+      inlineEditingEl = null;
+      el.removeAttribute("contenteditable");
+      const nextText = (el.textContent ?? "").trim();
+      if (nextText !== inlineBeforeText.trim()) {
+        // Restore momentarily so PatchEngine records exact undo state
+        el.textContent = inlineBeforeText;
+        patchEngine.executeTransaction(
+          [
+            {
+              type: "setText",
+              target: "selected-element",
+              text: nextText,
+              preserveNestedMarkup: true,
+            },
+          ],
+          { label: "Inline text edit", source: "manual" },
+        );
+        emitStateUpdate();
+      }
+    }
+
+    function syncOverlayPositions(): void {
+      if (!enabled || !hoverBoxEl || !selectBoxEl) return;
+
+      if (mode !== "edit") {
+        hoverBoxEl.style.display = "none";
+        selectBoxEl.style.display = "none";
+        return;
+      }
+
+      if (hoveredElement && hoveredElement.isConnected && hoveredElement !== selectedElement) {
+        const b = getElementBoundingBox(hoveredElement);
+        hoverBoxEl.style.display = "block";
+        hoverBoxEl.style.left = `${b.left}px`;
+        hoverBoxEl.style.top = `${b.top}px`;
+        hoverBoxEl.style.width = `${b.width}px`;
+        hoverBoxEl.style.height = `${b.height}px`;
+      } else {
+        hoverBoxEl.style.display = "none";
+      }
+
+      if (selectedElement && selectedElement.isConnected) {
+        const b = getElementBoundingBox(selectedElement);
+        selectBoxEl.style.display = "block";
+        selectBoxEl.style.left = `${b.left}px`;
+        selectBoxEl.style.top = `${b.top}px`;
+        selectBoxEl.style.width = `${b.width}px`;
+        selectBoxEl.style.height = `${b.height}px`;
+        const tagEl = selectBoxEl.querySelector(".wm-tag");
+        if (tagEl) {
+          const strategy = analyzeDragStrategy(selectedElement);
+          tagEl.textContent = `${selectedElement.tagName.toLowerCase()} · ${Math.round(b.width)}×${Math.round(b.height)} · ${strategy.mode}`;
+        }
+      } else {
+        selectBoxEl.style.display = "none";
+      }
+    }
+
+    function scheduleOverlaySync(): void {
+      if (rafHandle) return;
+      rafHandle = requestAnimationFrame(() => {
+        rafHandle = 0;
+        syncOverlayPositions();
+      });
+    }
+
+    function onMouseMove(e: MouseEvent): void {
+      if (!enabled || mode !== "edit") return;
+      const picked = pickDeepestElementAtPoint(document, e.clientX, e.clientY);
+      if (picked && !isExtensionElement(picked)) {
+        hoveredElement = picked;
+        scheduleOverlaySync();
+      }
+    }
+
+    function onClick(e: MouseEvent): void {
+      if (!enabled || mode !== "edit") return;
+      if (e.target instanceof Element && isExtensionElement(e.target)) return;
+      const picked = pickDeepestElementAtPoint(document, e.clientX, e.clientY);
+      if (!picked || isExtensionElement(picked)) return;
+      if (inlineEditingEl && inlineEditingEl.contains(picked)) return;
+
+      const id = registry.getOrAssignId(picked);
+      if (lockedIds.has(id)) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (e.shiftKey) {
+        if (!multiSelectedElements.includes(picked)) {
+          multiSelectedElements.push(picked);
+        }
+      } else {
+        multiSelectedElements = [picked];
+      }
+
+      const t0 = performance.now();
+      selectedElement = picked;
+      patchEngine.setSelection(picked);
+      diagnostics.recordMetric("lastInspectionMs", performance.now() - t0);
+      scheduleOverlaySync();
+      emitStateUpdate();
+    }
+
+    function onDblClick(e: MouseEvent): void {
+      if (!enabled || mode !== "edit") return;
+      if (e.target instanceof Element && isExtensionElement(e.target)) return;
+      if (selectedElement) {
+        e.preventDefault();
+        e.stopPropagation();
+        startInlineTextEdit();
+      }
+    }
+
+    function onKeyDown(e: KeyboardEvent): void {
+      if (!enabled || inlineEditingEl) return;
+      const isMod = e.ctrlKey || e.metaKey;
+      if (isMod && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) patchEngine.history.redo();
+        else patchEngine.history.undo();
+        scheduleOverlaySync();
+        emitStateUpdate();
+      } else if (isMod && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        patchEngine.history.redo();
+        scheduleOverlaySync();
+        emitStateUpdate();
+      } else if (e.key === "Escape") {
+        selectedElement = null;
+        patchEngine.setSelection(null);
+        scheduleOverlaySync();
+        emitStateUpdate();
+      } else if (mode === "edit" && selectedElement) {
+        if (e.altKey && e.key === "ArrowUp") {
+          e.preventDefault();
+          navigateSelection("parent");
+        } else if (e.altKey && e.key === "ArrowDown") {
+          e.preventDefault();
+          navigateSelection("child");
+        } else if (e.altKey && e.key === "ArrowLeft") {
+          e.preventDefault();
+          navigateSelection("prev-sibling");
+        } else if (e.altKey && e.key === "ArrowRight") {
+          e.preventDefault();
+          navigateSelection("next-sibling");
+        }
+      }
+    }
+
+    function navigateSelection(dir: "parent" | "child" | "prev-sibling" | "next-sibling"): void {
+      if (!selectedElement) return;
+      const next = navigateRelativeElement(selectedElement, dir);
+      if (next) {
+        selectedElement = next;
+        multiSelectedElements = [next];
+        patchEngine.setSelection(next);
+        scheduleOverlaySync();
+        emitStateUpdate();
+      }
+    }
+
+    function setMode(nextMode: "edit" | "interact" | "preview" | "client-meeting"): void {
+      mode = nextMode;
+      renderFloatingToolbar();
+      scheduleOverlaySync();
+      emitStateUpdate();
+    }
+
+    function setEnabled(next: boolean): void {
+      if (next === enabled) return;
+      const t0 = performance.now();
+      enabled = next;
+      if (enabled) {
+        mountOverlayShadowDom();
+        patchEngine.startReconciliation();
+        document.addEventListener("mousemove", onMouseMove, true);
+        document.addEventListener("click", onClick, true);
+        document.addEventListener("dblclick", onDblClick, true);
+        document.addEventListener("keydown", onKeyDown, true);
+        window.addEventListener("scroll", scheduleOverlaySync, true);
+        window.addEventListener("resize", scheduleOverlaySync, true);
+        diagnostics.recordMetric("activationMs", performance.now() - t0);
+        diagnostics.record("info", "content-script", "BrightAnts AI editor activated");
+      } else {
+        finishInlineTextEdit();
+        document.removeEventListener("mousemove", onMouseMove, true);
+        document.removeEventListener("click", onClick, true);
+        document.removeEventListener("dblclick", onDblClick, true);
+        document.removeEventListener("keydown", onKeyDown, true);
+        window.removeEventListener("scroll", scheduleOverlaySync, true);
+        window.removeEventListener("resize", scheduleOverlaySync, true);
+        if (rafHandle) {
+          cancelAnimationFrame(rafHandle);
+          rafHandle = 0;
+        }
+        shadowHost?.remove();
+        shadowHost = null;
+        shadowRoot = null;
+        hoverBoxEl = null;
+        selectBoxEl = null;
+        toolbarEl = null;
+        hoveredElement = null;
+        patchEngine.reconciler.stop();
+        diagnostics.record("info", "content-script", "BrightAnts AI editor deactivated and cleaned up");
+      }
+      emitStateUpdate();
+    }
+
+    chrome.runtime.onMessage.addListener((rawMessage, _sender, sendResponse) => {
+      const parsed = ExtensionMessageSchema.safeParse(rawMessage);
+      if (!parsed.success) {
+        sendResponse({
+          ok: false,
+          error: createActionableError("VALIDATION_ERROR", "Invalid content script message"),
+        } satisfies ExtensionResponse);
+        return false;
+      }
+
+      const msg = parsed.data;
+      try {
+        switch (msg.type) {
+          case "PING":
+            sendResponse({ ok: true, data: { alive: true, enabled, url: document.location.href } });
+            return false;
+
+          case "TOGGLE_EDITOR":
+            setEnabled(msg.enabled);
+            sendResponse({ ok: true, data: getEditorStatePayload() });
+            return false;
+
+          case "SET_MODE":
+            setMode(msg.mode);
+            sendResponse({ ok: true, data: getEditorStatePayload() });
+            return false;
+
+          case "GET_EDITOR_STATE":
+            sendResponse({ ok: true, data: getEditorStatePayload() });
+            return false;
+
+          case "SELECT_ELEMENT": {
+            const match = resolveTargetReference(document, msg.target, {
+              selectedElement,
+              registry,
+            });
+            if (!match.element) {
+              sendResponse({
+                ok: false,
+                error: createActionableError("TARGET_RESOLUTION_FAILED", match.result.reason),
+              });
+              return false;
+            }
+            selectedElement = match.element;
+            multiSelectedElements = [match.element];
+            patchEngine.setSelection(match.element);
+            match.element.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            scheduleOverlaySync();
+            sendResponse({ ok: true, data: getEditorStatePayload() });
+            return false;
+          }
+
+          case "NAVIGATE_SELECTION":
+            navigateSelection(msg.direction);
+            sendResponse({ ok: true, data: getEditorStatePayload() });
+            return false;
+
+          case "GET_DOM_TREE": {
+            const root = document.body ?? document.documentElement;
+            const tree = buildLayerTree(root, registry, {
+              maxDepth: msg.maxDepth,
+              customLabels,
+              lockedIds,
+            });
+            sendResponse({ ok: true, data: tree });
+            return false;
+          }
+
+          case "APPLY_OPERATIONS": {
+            const t0 = performance.now();
+            const tx: PatchTransaction = patchEngine.executeTransaction(msg.operations, {
+              label: msg.label,
+              source: msg.source,
+              previewOnly: msg.previewOnly,
+            });
+            diagnostics.recordMetric("lastPatchMs", performance.now() - t0);
+            scheduleOverlaySync();
+            sendResponse({ ok: tx.status === "committed", data: { transaction: tx, state: getEditorStatePayload() } });
+            return false;
+          }
+
+          case "APPLY_AI_PLAN": {
+            const tx = patchEngine.executeTransaction(msg.plan.operations, {
+              label: msg.plan.summary,
+              source: "ai",
+              aiPrompt: msg.prompt,
+            });
+            scheduleOverlaySync();
+            sendResponse({ ok: tx.status === "committed", data: { transaction: tx, state: getEditorStatePayload() } });
+            return false;
+          }
+
+          case "PREVIEW_AI_PLAN": {
+            const tx = patchEngine.executeTransaction(msg.plan.operations, {
+              label: `Preview: ${msg.plan.summary}`,
+              source: "ai",
+              previewOnly: true,
+            });
+            scheduleOverlaySync();
+            sendResponse({ ok: tx.status === "committed", data: { transaction: tx, state: getEditorStatePayload() } });
+            return false;
+          }
+
+          case "COMMIT_PREVIEW": {
+            const tx = patchEngine.commitPreview();
+            scheduleOverlaySync();
+            sendResponse({ ok: Boolean(tx), data: { transaction: tx, state: getEditorStatePayload() } });
+            return false;
+          }
+
+          case "REJECT_PREVIEW": {
+            const rejected = patchEngine.rejectPreview();
+            scheduleOverlaySync();
+            sendResponse({ ok: rejected, data: getEditorStatePayload() });
+            return false;
+          }
+
+          case "UNDO":
+            patchEngine.history.undo();
+            scheduleOverlaySync();
+            sendResponse({ ok: true, data: getEditorStatePayload() });
+            return false;
+
+          case "REDO":
+            patchEngine.history.redo();
+            scheduleOverlaySync();
+            sendResponse({ ok: true, data: getEditorStatePayload() });
+            return false;
+
+          case "RESET_ELEMENT": {
+            const match = resolveTargetReference(document, msg.target, {
+              selectedElement,
+              registry,
+            });
+            if (match.element) patchEngine.resetElement(match.element);
+            scheduleOverlaySync();
+            sendResponse({ ok: true, data: getEditorStatePayload() });
+            return false;
+          }
+
+          case "RESET_PAGE":
+            patchEngine.resetPage();
+            scheduleOverlaySync();
+            sendResponse({ ok: true, data: getEditorStatePayload() });
+            return false;
+
+          case "TOGGLE_COMPARE":
+            patchEngine.setCompareOriginalMode(msg.showOriginal);
+            scheduleOverlaySync();
+            sendResponse({ ok: true, data: getEditorStatePayload() });
+            return false;
+
+          case "SET_BREAKPOINT": {
+            const presetWidth = msg.customWidth;
+            const issues = patchEngine.responsiveEngine.auditResponsiveIssues(document, presetWidth);
+            sendResponse({
+              ok: true,
+              data: {
+                breakpoint: msg.breakpoint,
+                breakpointsDetected: patchEngine.responsiveEngine.detectExistingBreakpoints(document),
+                issues,
+                rules: patchEngine.responsiveEngine.getRules(),
+              },
+            });
+            return false;
+          }
+
+          case "EXTRACT_DESIGN_SYSTEM": {
+            const profile = designSystemEngine.extract(document, { forceRefresh: true });
+            sendResponse({ ok: true, data: profile });
+            return false;
+          }
+
+          case "COLLECT_AI_CONTEXT": {
+            const t0 = performance.now();
+            const ctx = contextEngine.collect({
+              doc: document,
+              registry,
+              scope: msg.scope,
+              selectedElement,
+              selectedElements: multiSelectedElements,
+              recentTransactions: patchEngine.history.getTransactions(),
+            });
+            diagnostics.recordMetric("lastContextBuildMs", performance.now() - t0);
+            sendResponse({ ok: true, data: ctx });
+            return false;
+          }
+
+          case "GET_CAPABILITY_REPORT":
+            sendResponse({ ok: true, data: generateCapabilityReport(document) });
+            return false;
+
+          case "GET_DIAGNOSTICS": {
+            const txs = patchEngine.history.getTransactions();
+            const failed = txs.reduce(
+              (acc, t) => acc + t.operations.filter((o) => o.status === "failed").length,
+              0,
+            );
+            const report = diagnostics.buildReport({
+              extensionVersion: chrome.runtime.getManifest().version,
+              activeTabStatus: "ready",
+              contentScriptStatus: "connected",
+              backendStatus: "unconfigured",
+              aiProviderStatus: { provider: "local-deterministic", model: "built-in", ready: true },
+              mcpStatus: "disconnected",
+              localBridgeStatus: "disconnected",
+              activeObservers: enabled ? 1 : 0,
+              appliedPatches: txs.length,
+              failedOperations: failed,
+            });
+            sendResponse({ ok: true, data: report });
+            return false;
+          }
+
+          case "EXPORT_CHANGES": {
+            const artifact = exportChanges({
+              format: msg.format as ExportFormat,
+              pageUrl: document.location.href,
+              elementHtml: selectedElement?.outerHTML ?? document.body?.innerHTML.slice(0, 4000),
+              transactions: patchEngine.history.getTransactions(),
+              responsiveCss: patchEngine.responsiveEngine.generateCss(),
+              designSystem: designSystemEngine.extract(document),
+            });
+            sendResponse({ ok: true, data: artifact });
+            return false;
+          }
+
+          case "LOCK_ELEMENT":
+            if (msg.locked) lockedIds.add(msg.editorId);
+            else lockedIds.delete(msg.editorId);
+            sendResponse({ ok: true, data: { editorId: msg.editorId, locked: msg.locked } });
+            return false;
+
+          case "RENAME_LAYER":
+            customLabels.set(msg.editorId, msg.label.trim());
+            sendResponse({ ok: true, data: getEditorStatePayload() });
+            return false;
+
+          default:
+            sendResponse({ ok: false, error: createActionableError("VALIDATION_ERROR", "Unsupported message type") });
+            return false;
+        }
+      } catch (err) {
+        diagnostics.record("error", "content-script", err instanceof Error ? err.message : String(err));
+        sendResponse({
+          ok: false,
+          error: createActionableError("VALIDATION_ERROR", err instanceof Error ? err.message : String(err)),
+        });
+        return false;
+      }
+    });
+  },
+});

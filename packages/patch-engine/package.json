@@ -1,0 +1,30 @@
+{
+  "name": "@webmorph/patch-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@webmorph/shared-schema": "workspace:*",
+    "@webmorph/security-engine": "workspace:*",
+    "@webmorph/selector-engine": "workspace:*",
+    "@webmorph/style-engine": "workspace:*",
+    "@webmorph/layout-engine": "workspace:*",
+    "@webmorph/responsive-engine": "workspace:*",
+    "@webmorph/animation-engine": "workspace:*",
+    "@webmorph/history-engine": "workspace:*",
+    "@webmorph/utils": "workspace:*"
+  }
+}

@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+.output/
+.wxt/
+.turbo/
+coverage/
+*.log
+.env
+.env.local
+.env.*.local
+.DS_Store
+Thumbs.db
+release/*.zip
+playwright-report/
+test-results/

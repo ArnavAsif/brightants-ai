@@ -225,7 +225,7 @@ export const useSidePanelStore = create<SidePanelStore>((set, get) => ({
   aiScope: "selected-element",
   modelConfig: {
     provider: "gemini",
-    model: "gemini-3-flash-preview",
+    model: "auto",
     maxTokens: 2048,
     temperature: 0.2,
     taskTier: "small",

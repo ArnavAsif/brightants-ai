@@ -1,8 +1,9 @@
 // @vitest-environment node
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createApiApp } from "../../apps/api/src/app.js";
+import { invokeAIProvider, resolveGeminiModelChain } from "../../apps/api/src/providers.js";
 
 describe("Vercel Serverless API Security & Readiness Suite", () => {
   it("enforces strict Chrome Extension CORS, preflight OPTIONS, fail-closed auth, headers, rate limits, DB-less mode, and SSRF defense", async () => {
@@ -181,6 +182,60 @@ describe("Vercel Serverless API Security & Readiness Suite", () => {
       for (const rx of secretPatterns) {
         expect(rx.test(content), `Potential secret leak matching ${rx} in ${file}`).toBe(false);
       }
+    }
+  });
+
+  it("auto-falls back across Gemini models on 429/503/404 when model is auto or rate-limited", async () => {
+    const autoChain = resolveGeminiModelChain("auto", {});
+    expect(autoChain.slice(0, 5)).toEqual([
+      "gemini-4-hydrogen",
+      "gemini-helium",
+      "gemini-3.8-flash",
+      "gemini-3.5-flash-lite",
+      "gemini-3.1-flash-lite",
+    ]);
+
+    const prevKey = process.env["GEMINI_API_KEY"];
+    process.env["GEMINI_API_KEY"] = "test-gemini-key-placeholder";
+    const calledModels: string[] = [];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      const match = url.match(/\/models\/([^:]+):generateContent/);
+      const model = match ? decodeURIComponent(match[1]!) : "";
+      calledModels.push(model);
+      if (model === "gemini-4-hydrogen") {
+        return new Response(JSON.stringify({ error: "quota" }), { status: 429 });
+      }
+      if (model === "gemini-helium") {
+        return new Response(JSON.stringify({ error: "overloaded" }), { status: 503 });
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: '{"summary":"Styled","operations":[]}' }] } }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    try {
+      const result = await invokeAIProvider({
+        modelConfig: {
+          provider: "gemini",
+          model: "auto",
+          maxTokens: 1024,
+          temperature: 0.2,
+          taskTier: "small",
+        },
+        prompt: "Make the card look modern",
+        contextJson: "{}",
+      });
+      expect(calledModels).toEqual(["gemini-4-hydrogen", "gemini-helium", "gemini-3.8-flash"]);
+      expect(result.resolvedModel).toBe("gemini-3.8-flash");
+      expect(result.rawText).toContain("Styled");
+    } finally {
+      fetchSpy.mockRestore();
+      if (prevKey === undefined) delete process.env["GEMINI_API_KEY"];
+      else process.env["GEMINI_API_KEY"] = prevKey;
     }
   });
 });

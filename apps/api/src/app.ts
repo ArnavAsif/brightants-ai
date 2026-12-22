@@ -15,7 +15,12 @@ import { validateAIEditPlanSecurity } from "@webmorph/security-engine";
 import { extractJsonPlanFromText, tryDeterministicLocalPlan } from "@webmorph/ai-engine";
 import type { CollectedAIContext } from "@webmorph/context-engine";
 import { createId } from "@webmorph/utils";
-import { getConfiguredProviders, invokeAIProvider } from "./providers.js";
+import {
+  DEFAULT_GEMINI_MODEL,
+  getConfiguredProviders,
+  invokeAIProvider,
+  resolveGeminiModelChain,
+} from "./providers.js";
 import { SupabaseRepository } from "./db/supabase.js";
 import {
   createRateLimiter,
@@ -278,7 +283,7 @@ export function createApiApp(options: ApiAppOptions = {}): Hono {
           : dbStatus.message,
       },
       defaultProvider: process.env["DEFAULT_AI_PROVIDER"] ?? "gemini",
-      defaultModel: process.env["DEFAULT_GEMINI_MODEL"] ?? "gemini-3-flash-preview",
+      defaultModel: process.env["DEFAULT_GEMINI_MODEL"] ?? DEFAULT_GEMINI_MODEL,
     });
   });
 
@@ -286,7 +291,8 @@ export function createApiApp(options: ApiAppOptions = {}): Hono {
     c.json({
       providers: getConfiguredProviders(),
       defaultProvider: process.env["DEFAULT_AI_PROVIDER"] ?? "gemini",
-      defaultModel: process.env["DEFAULT_GEMINI_MODEL"] ?? "gemini-3-flash-preview",
+      defaultModel: process.env["DEFAULT_GEMINI_MODEL"] ?? DEFAULT_GEMINI_MODEL,
+      geminiFallbackChain: resolveGeminiModelChain("auto"),
     }),
   );
 
@@ -352,7 +358,7 @@ export function createApiApp(options: ApiAppOptions = {}): Hono {
     };
 
     const runGeneration = async () => {
-      const { rawText } = await invokeAIProvider({
+      const { rawText, resolvedModel } = await invokeAIProvider({
         modelConfig: req.modelConfig,
         prompt: req.prompt,
         contextJson: JSON.stringify(req.context).slice(0, 20_000),
@@ -364,12 +370,12 @@ export function createApiApp(options: ApiAppOptions = {}): Hono {
       void supabase.logAiUsage({
         id: createId("use"),
         provider: req.modelConfig.provider,
-        model: req.modelConfig.model,
+        model: resolvedModel ?? req.modelConfig.model,
         durationMs: Date.now() - start,
         status: sec.valid ? "ok" : "blocked",
         createdAt: Date.now(),
       });
-      return { rawText, sec };
+      return { rawText, sec, resolvedModel };
     };
 
     if (req.stream) {

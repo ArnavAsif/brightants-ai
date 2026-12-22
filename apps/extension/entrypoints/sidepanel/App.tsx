@@ -1156,16 +1156,25 @@ export function App(): React.JSX.Element {
               <select
                 aria-label="AI Provider"
                 value={store.modelConfig.provider}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const nextProvider = e.target.value as typeof store.modelConfig.provider;
+                  const defaultModelByProvider: Record<typeof nextProvider, string> = {
+                    gemini: "auto",
+                    openai: "gpt-4.1-mini",
+                    anthropic: "claude-3-5-sonnet-latest",
+                    "openai-compatible": "gpt-4.1-mini",
+                    ollama: "llama3.2",
+                  };
                   store.setModelConfig({
-                    provider: e.target.value as typeof store.modelConfig.provider,
-                  })
-                }
+                    provider: nextProvider,
+                    model: defaultModelByProvider[nextProvider],
+                  });
+                }}
                 className="px-2 py-1 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
               >
+                <option value="gemini">Google Gemini</option>
                 <option value="openai">OpenAI</option>
                 <option value="anthropic">Anthropic</option>
-                <option value="gemini">Google Gemini</option>
                 <option value="openai-compatible">OpenAI-Compatible</option>
                 <option value="ollama">Local Ollama</option>
               </select>
@@ -1181,6 +1190,31 @@ export function App(): React.JSX.Element {
                 <option value="current-page">Current Page</option>
               </select>
             </div>
+
+            {store.modelConfig.provider === "gemini" ? (
+              <select
+                aria-label="Gemini Model"
+                value={store.modelConfig.model}
+                onChange={(e) => store.setModelConfig({ model: e.target.value })}
+                className="w-full px-2 py-1 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px]"
+              >
+                <option value="auto">Auto (Hydrogen → Helium → 3.8 Flash → 3.5 Flash Lite)</option>
+                <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Best UI + Fast)</option>
+                <option value="gemini-helium">Gemini Helium (Deep Redesign)</option>
+                <option value="gemini-3.8-flash">Gemini 3.8 Flash (Smart + Fast)</option>
+                <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (High Quota 500/day)</option>
+                <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite (High Quota 500/day)</option>
+                <option value="gemini-3-flash-preview">Gemini 3 Flash</option>
+              </select>
+            ) : (
+              <input
+                aria-label="AI Model"
+                value={store.modelConfig.model}
+                onChange={(e) => store.setModelConfig({ model: e.target.value })}
+                placeholder="Model ID"
+                className="w-full px-2 py-1 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-mono"
+              />
+            )}
 
             <div className="flex items-center justify-between text-[10px] text-zinc-500">
               <span>{t(locale, "ai.contextUsage")}: {contextTokens.used}/{contextTokens.budget} tokens</span>

@@ -48,6 +48,17 @@ export const PROVIDER_CAPABILITIES: Record<AIProviderType, AIProviderCapabilitie
   },
 };
 
+export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
+
+export const DEFAULT_GEMINI_FALLBACK_CHAIN: readonly string[] = [
+  "gemini-4-hydrogen",
+  "gemini-helium",
+  "gemini-3.8-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-3-flash-preview",
+];
+
 const SAFE_MODEL_ID_RE = /^[a-zA-Z0-9._:/-]{1,100}$/;
 
 function assertValidModelId(model: string): string {
@@ -56,6 +67,38 @@ function assertValidModelId(model: string): string {
     throw new Error("Invalid AI model identifier.");
   }
   return trimmed;
+}
+
+export function resolveGeminiModelChain(
+  requestedModel: string,
+  env: Record<string, string | undefined> = process.env,
+): string[] {
+  const configuredFallback = env["GEMINI_FALLBACK_MODELS"]
+    ? env["GEMINI_FALLBACK_MODELS"]
+        .split(",")
+        .map((m) => m.trim())
+        .filter(Boolean)
+    : [...DEFAULT_GEMINI_FALLBACK_CHAIN];
+
+  const envDefault = env["DEFAULT_GEMINI_MODEL"]?.trim();
+  const baseChain = [
+    ...(envDefault ? [envDefault] : []),
+    ...configuredFallback,
+    ...DEFAULT_GEMINI_FALLBACK_CHAIN,
+  ];
+
+  const requested = requestedModel.trim();
+  const rawList =
+    !requested || requested.toLowerCase() === "auto" ? baseChain : [requested, ...baseChain];
+
+  const deduped: string[] = [];
+  for (const candidate of rawList) {
+    const valid = assertValidModelId(candidate);
+    if (!deduped.includes(valid)) {
+      deduped.push(valid);
+    }
+  }
+  return deduped;
 }
 
 /**
@@ -118,7 +161,7 @@ export async function invokeAIProvider(options: {
   prompt: string;
   contextJson: string;
   signal?: AbortSignal;
-}): Promise<{ rawText: string }> {
+}): Promise<{ rawText: string; resolvedModel?: string }> {
   const { modelConfig, prompt, contextJson, signal } = options;
   const modelId = assertValidModelId(modelConfig.model);
   const systemPrompt = buildSystemPromptForStructuredEdits();
@@ -227,19 +270,42 @@ export async function invokeAIProvider(options: {
           },
         );
 
-      let res = await callGemini(modelId);
-      const fallbackModel = process.env["DEFAULT_GEMINI_MODEL"] ?? "gemini-3-flash-preview";
-      if ((res.status === 404 || res.status === 503) && modelId !== fallbackModel) {
-        res = await callGemini(assertValidModelId(fallbackModel));
+      const candidates = resolveGeminiModelChain(modelId);
+      let lastStatus = 500;
+      let res: Response | null = null;
+      let usedModel = candidates[0] ?? DEFAULT_GEMINI_MODEL;
+
+      for (const candidate of candidates) {
+        if (signal?.aborted) {
+          throw signal.reason instanceof Error ? signal.reason : new Error("Request aborted");
+        }
+        usedModel = candidate;
+        res = await callGemini(candidate);
+        if (res.ok) {
+          break;
+        }
+        lastStatus = res.status;
+        // Auto-fallback on rate-limit (429), overloaded (503), or unavailable model (404)
+        if (res.status === 429 || res.status === 503 || res.status === 404) {
+          console.warn(
+            `[brightants-api] gemini model "${candidate}" returned HTTP ${res.status}; trying next fallback`,
+          );
+          continue;
+        }
+        break;
       }
-      if (!res.ok) {
-        console.error(`[brightants-api] gemini error HTTP ${res.status}`);
-        throw new Error(summarizeProviderError("Gemini", res.status));
+
+      if (!res || !res.ok) {
+        console.error(`[brightants-api] gemini error HTTP ${lastStatus}`);
+        throw new Error(summarizeProviderError("Gemini", lastStatus));
       }
       const json = (await res.json()) as {
         candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
       };
-      return { rawText: json.candidates?.[0]?.content?.parts?.[0]?.text ?? "" };
+      return {
+        rawText: json.candidates?.[0]?.content?.parts?.[0]?.text ?? "",
+        resolvedModel: usedModel,
+      };
     }
 
     case "ollama": {

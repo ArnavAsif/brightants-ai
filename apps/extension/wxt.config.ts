@@ -37,7 +37,7 @@ export default defineConfig({
     short_name: "Tweako AI",
     description:
       "AI-based UI experimentation by BrightAnts. Restyle any web page in your own browser, by hand or with your own AI key.",
-    version: "0.5.3",
+    version: "0.5.4",
     // "debugger" drives the device preview and takes the pictures of a change report; Chrome does not allow it to be optional
     permissions: ["activeTab", "sidePanel", "storage", "scripting", "debugger"],
     // Asked for one by one, when the user connects that AI provider with their own key

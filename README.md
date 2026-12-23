@@ -2,7 +2,7 @@
 
 **AI-based UI experimentation.** Made by BrightAnts.
 
-**Current Version**: `0.5.3`
+**Current Version**: `0.5.4`
 
 Tweako AI is a Chrome extension for trying out design changes on any web page, in your own browser: by hand, or by describing them to an AI model you connect with your own API key. Changes can be exported as code. The real website is never changed.
 
@@ -36,6 +36,7 @@ This updates every version number and adds a row here and in [CHANGELOG.md](./CH
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 0.5.4 | 2026-12-23 | Support address added to the support and privacy pages |
 | 0.5.3 | 2026-12-23 | Sharper extension icon, redrawn from the clear original |
 | 0.5.2 | 2026-12-23 | More room in the panel's header; Powered by BrightAnts now has its own line at the bottom of every tab |
 | 0.5.1 | 2026-12-23 | New Tweako AI logo and icon, and the panel now shows that it is powered by BrightAnts |

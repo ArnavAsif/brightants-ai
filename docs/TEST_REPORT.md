@@ -1,6 +1,6 @@
-# Test report: v0.5.3, 2026-12-23
+# Test report: v0.5.4, 2026-12-23
 
-Windows 11, Node 26, Playwright's Chromium in headless mode. Browser tests ran on the files unpacked from `release/tweako-ai-v0.5.3-unlisted-beta.zip`.
+Windows 11, Node 26, Playwright's Chromium in headless mode. Browser tests ran on the files unpacked from `release/tweako-ai-v0.5.4-unlisted-beta.zip`.
 
 | Check | Result |
 | --- | --- |

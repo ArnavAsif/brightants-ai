@@ -1,6 +1,6 @@
 # Release checklist
 
-## Done for 0.5.3
+## Done for 0.5.4
 
 - [x] Version raised everywhere, changelog written
 - [x] Lint, types, 90 unit tests, 14 browser tests on the unpacked ZIP ([TEST_REPORT.md](./TEST_REPORT.md))
@@ -14,7 +14,7 @@
 - [ ] Try OpenAI, DeepSeek, Groq, Mistral and an OpenRouter generation with working keys, or say in the listing that they are untested
 - [ ] Press Chrome's own Allow and Deny once for a provider: automated tests cannot click that dialog
 - [ ] Try voice typing with a microphone
-- [ ] Contact address, website deployed, privacy URL opened while signed out
+- [ ] Website deployed, privacy URL opened while signed out
 - [ ] Have somebody read the privacy policy who can answer for it legally
 - [ ] Account: fee, 2-Step Verification, publisher name, trader declaration
 - [ ] Remove API keys that were shared in chats or used for testing, and make new ones

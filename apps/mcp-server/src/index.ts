@@ -53,7 +53,7 @@ export function createWebMorphMcpServer(config?: Partial<BridgeClientConfig>) {
 
   const server = new McpServer({
     name: "brightants-ai",
-    version: "0.5.3",
+    version: "0.5.4",
   });
 
   const cachedPatches = new Map<string, { unifiedDiff: string; approvalToken: string; projectId: string }>();

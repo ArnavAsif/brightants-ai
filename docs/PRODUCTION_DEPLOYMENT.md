@@ -28,4 +28,6 @@ Plain files in `apps/website/public`, no build. **It has not been deployed.** Th
 3. Deploy, then open `/privacy.html` in a private window. If Vercel asks for a login, turn off Deployment Protection for production.
 4. Put that address in the store's Privacy policy field.
 
-Before that, decide on a contact address. The pages now point to the Support tab in the store, because no address was given.
+After this one-time setup, every push to `main` updates the website by itself. A push to another branch only makes a preview.
+
+The contact address on the pages is devtalha86@gmail.com.

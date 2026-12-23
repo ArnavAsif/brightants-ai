@@ -1,4 +1,4 @@
-# Chrome Web Store policy report: v0.5.3
+# Chrome Web Store policy report: v0.5.4
 
 Compared with the official pages as read on 2026-12-23. This is our own check, not Google's. Only a review decides, and no result here promises approval.
 

@@ -1,4 +1,4 @@
-# Security audit: v0.5.3
+# Security audit: v0.5.4
 
 Done on 2026-12-23 by reading the code and testing the built extension. It was not done by an outside company. Scope: the extension and the packages inside it. The gateway, dashboard, local bridge and MCP server are not in the ZIP and were only looked at where the extension used them.
 

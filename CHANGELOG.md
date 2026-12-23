@@ -2,6 +2,10 @@
 
 All notable changes to BrightAnts AI are documented in this file.
 
+## [0.5.4] - 2026-12-23
+
+- Support address added to the support and privacy pages
+
 ## [0.5.3] - 2026-12-23
 
 - Sharper extension icon, redrawn from the clear original

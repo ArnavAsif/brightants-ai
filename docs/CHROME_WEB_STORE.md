@@ -9,7 +9,7 @@ Copy these texts into the Developer Dashboard. Items in [brackets] are for the a
 - **Category**: Developer Tools
 - **Language**: English
 - **Website / homepage**: [address of the deployed `apps/website`]
-- **Support**: [support address, or the store's own Support tab]
+- **Support**: devtalha86@gmail.com
 
 **Detailed description**
 
@@ -63,7 +63,7 @@ Visibility: **Unlisted**. Free. Regions: all, or as the owner prefers.
 
 ## Release notes
 
-See the 0.5.0 to 0.5.3 entries in [CHANGELOG.md](../CHANGELOG.md).
+See the 0.5.0 to 0.5.4 entries in [CHANGELOG.md](../CHANGELOG.md).
 
 ## Known limitations
 

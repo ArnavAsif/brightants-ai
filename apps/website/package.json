@@ -1,0 +1,21 @@
+{
+  "name": "@webmorph/website",
+  "version": "0.6.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 4330",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@webmorph/code-exporter": "workspace:*",
+    "@webmorph/shared-schema": "workspace:*",
+    "gsap": "^3.13.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.5"
+  }
+}

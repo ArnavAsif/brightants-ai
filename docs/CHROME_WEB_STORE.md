@@ -13,18 +13,20 @@ Copy these texts into the Developer Dashboard. Items in [brackets] are for the a
 
 **Detailed description**
 
-> Tweako AI is for trying out changes to a web page's design, right on the page. This is an unlisted beta by BrightAnts.
+> Tweako AI lets you try out design changes on a web page, right where you see it. This is an unlisted beta by BrightAnts.
 >
-> Click any element and change its text, colors, spacing, layout, images or animation. Add ready-made sections, check phone and tablet widths, undo and redo, compare with the original, and export the result as HTML, CSS, React, Next.js, Tailwind, Vue or Shopify Liquid.
+> Click an element and change how it looks. You can add new sections, see the page at phone and tablet widths, undo any step, and compare with the original. When you like the result, export it as code for your project.
 >
-> You can also describe a change in words. For that you connect your own account at OpenRouter, Anthropic, Google Gemini, OpenAI, DeepSeek, Groq or Mistral with your own API key. The provider may charge you. No AI credit is included. Creating pictures works with Gemini only.
+> You can also describe a change in words and let AI make it. This is optional and needs your own API key from a supported AI provider, which may charge you for its use. No AI credit is included.
 >
 > Good to know:
 > - Edits exist only in your browser. The real website does not change, and a reload removes them.
 > - Editing by hand needs no key and no account.
 > - The extension sees a page only after you click its icon there.
 > - Before any page content goes to an AI provider, you are asked.
-> - chrome:// pages and the Chrome Web Store cannot be edited.
+> - Chrome's own pages and the Chrome Web Store cannot be edited.
+
+Do not list framework or AI provider names in this text. The first submission (0.5.4, 2026-12-23) was rejected for that: Keyword Spam, reference Yellow Argon.
 
 **Pictures** (in `store-assets/`, made with `pnpm store:assets` from the real extension): five screenshots 1280x800, one small promo tile 440x280. Icon: `apps/extension/public/icon/icon-128.png`. It is drawn from `apps/website/public/icon.svg` by `node scripts/generate-icons.mjs`, with the 16 px of clear space Google asks for.
 

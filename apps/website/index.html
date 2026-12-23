@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tweako AI: redesign any website, right in your browser</title>
+    <meta name="description" content="A Chrome extension by BrightAnts. Click any element on a page and change it, by hand or with your own AI key, then export the code. Try the editor on this page." />
+    <link rel="canonical" href="https://tweako.vercel.app/" />
+    <meta name="theme-color" content="#fcfbf8" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://tweako.vercel.app/" />
+    <meta property="og:title" content="Tweako AI: don't just browse the web. Redesign it." />
+    <meta property="og:description" content="Click any element on a page and change it. The website itself is the demo." />
+    <meta property="og:image" content="https://tweako.vercel.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The words Redesign it, selected with a blue editing frame" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/anybody.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Tweako AI",
+        "applicationCategory": "DesignApplication",
+        "operatingSystem": "Chrome 116 or newer",
+        "description": "A Chrome extension to restyle any web page in your own browser, by hand or with your own AI key.",
+        "url": "https://tweako.vercel.app/",
+        "image": "https://tweako.vercel.app/og.png",
+        "author": { "@type": "Organization", "name": "BrightAnts" }
+      }
+    </script>
+    <link rel="stylesheet" href="/src/styles/main.css" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body data-store="%STORE_STATE%">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="nav" data-protected>
+      <a class="nav-logo" href="#top"><img src="/tweako.svg" alt="Tweako AI, home" width="118" height="27" /></a>
+      <nav id="menu" aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#playground">Playground</a>
+        <a href="#how">How it works</a>
+        <a href="/docs.html">Documentation</a>
+        <a href="/support.html">Support</a>
+      </nav>
+      <button class="edit-site" type="button" data-edit-toggle aria-pressed="false">Edit this website</button>
+      <a class="cta cta-small" href="%STORE_HREF%"><span>Add to Chrome</span><svg class="i" aria-hidden="true"><use href="/icons.svg#puzzle" /></svg></a>
+      <button class="nav-menu" type="button" aria-controls="menu" aria-expanded="false" aria-label="Menu"><svg class="i" aria-hidden="true"><use href="/icons.svg#menu" /></svg></button>
+    </header>
+
+    <main id="main">
+      <!-- Hero -->
+      <section class="hero" id="top" data-edit="Hero" data-kind="box">
+        <div class="tiles" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <h1>
+          <span class="hero-a" data-edit="Headline" data-kind="text">Don't just browse the web.</span>
+          <span class="stretch">
+            <span class="stretch-word">Redesign it.</span>
+            <span class="stretch-tag" aria-hidden="true">h1 span</span>
+            <button class="stretch-handle" type="button" role="slider" aria-label="Stretch the headline" aria-valuemin="50" aria-valuemax="150" aria-valuenow="112"></button>
+          </span>
+        </h1>
+        <div class="hero-row">
+          <p class="lead" data-edit="Intro" data-kind="text">Transform any website into your creative playground. Select elements, experiment with designs, and bring your ideas to life directly in your browser.</p>
+          <div class="hero-cta" data-protected>
+            <a class="cta" href="%STORE_HREF%"><span>Add to Chrome</span><svg class="i" aria-hidden="true"><use href="/icons.svg#puzzle" /></svg></a>
+            <a class="link" href="#playground">Try the playground</a>
+          </div>
+        </div>
+
+        <div class="editor" id="hero-editor" data-protected role="group" aria-label="Live editor demo">
+          <div class="editor-bar">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="url">halden.example</span>
+            <span class="editor-tools" data-mount="hero-tools"></span>
+          </div>
+          <div class="editor-body">
+            <div class="stage" data-mount="hero-stage">
+              <div class="halden" data-el="page">
+                <div class="h-nav"><b data-el="brand">Halden</b><span>Table</span><span>Floor</span><span>Ceiling</span></div>
+                <div class="h-hero" data-el="hero">
+                  <div class="h-copy">
+                    <p class="h-title" data-el="title">Lamps for late evenings</p>
+                    <p class="h-lead" data-el="lead">Hand-blown shades, a warm dimmer, and a cord long enough to reach the good chair.</p>
+                    <span class="h-cta" data-el="cta">See the lamps</span>
+                  </div>
+                  <div class="h-art" data-el="art">
+                    <svg viewBox="0 0 320 300" aria-hidden="true">
+                      <circle class="glow" cx="160" cy="130" r="128" /><circle class="glow" cx="160" cy="130" r="88" />
+                      <path class="metal" d="M153 118h14v138h-14z" /><path class="metal" d="M104 262c0-9 25-15 56-15s56 6 56 15v8H104z" />
+                      <path class="shade" d="M52 134C52 72 96 34 160 34s108 38 108 100c0 8-48 14-108 14S52 142 52 134z" />
+                      <path class="shine" d="M84 112c6-30 26-50 54-58-22 14-36 34-40 62z" />
+                    </svg>
+                  </div>
+                </div>
+                <div class="h-cards">
+                  <div class="h-card" data-el="card1">
+                    <svg viewBox="0 0 120 90" aria-hidden="true"><path class="metal" d="M57 40h6v36h-6zM40 76h40v5H40z" /><path class="shade" d="M42 12h36l16 32H26z" /></svg>
+                    <p data-el="name1">Mora, table</p><span data-el="price1">€140</span>
+                  </div>
+                  <div class="h-card" data-el="card2">
+                    <svg viewBox="0 0 120 90" aria-hidden="true"><path class="metal" d="M58 0h4v28h-4z" /><circle class="shade" cx="60" cy="52" r="28" /></svg>
+                    <p data-el="name2">Nilo, ceiling</p><span data-el="price2">€95</span>
+                  </div>
+                  <div class="h-card" data-el="card3">
+                    <svg viewBox="0 0 120 90" aria-hidden="true"><path class="metal" d="M34 82h34v4H34zM49 20h4v62h-4zM49 16h38v4H49z" /><path class="shade" d="M70 20h32l8 20H62z" /></svg>
+                    <p data-el="name3">Tove, floor</p><span data-el="price3">€320</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <aside class="panel" data-mount="hero-panel" aria-label="Editing panel"></aside>
+          </div>
+        </div>
+        <p class="fine">Halden is a made-up shop. The editor is real: click anything in it.</p>
+      </section>
+
+      <!-- Features: every word performs itself -->
+      <section class="verbs" id="features" data-edit="Features" data-kind="box">
+        <h2 data-edit="Heading" data-kind="text">Twelve verbs for any page</h2>
+        <p class="lead" data-edit="Paragraph" data-kind="text">Point at a word, or tap it. It does what it says.</p>
+        <ul class="verb-list" data-protected>
+          <li><button type="button" data-verb="select">Select</button><p>Click any element on the page. Its name, size and place in the page appear with it.</p></li>
+          <li><button type="button" data-verb="rewrite">Rewrite</button><p>Edit text where it stands, and swap images by upload or web address.</p></li>
+          <li><button type="button" data-verb="recolor">Recolor</button><p>Change colors, fonts, weights and sizes, and see them on the real page at once.</p></li>
+          <li><button type="button" data-verb="space">Space</button><p>Adjust padding, margins, alignment and layout one step or one drag at a time.</p></li>
+          <li><button type="button" data-verb="add">Add</button><p>Drop in ready-made elements and whole sections, right where you want them.</p></li>
+          <li><button type="button" data-verb="ask">Ask</button><p>Describe a change in words. An AI model you connect plans it, and you see a preview first.</p></li>
+          <li><button type="button" data-verb="animate">Animate</button><p>Give an element an entrance or a loop, with its own timing and easing.</p></li>
+          <li><button type="button" data-verb="resize">Resize</button><p>See the page at phone, tablet and desktop widths. The page really reflows.</p></li>
+          <li><button type="button" data-verb="undo">Undo</button><p>Every step can be taken back and done again, including the ones AI made.</p></li>
+          <li><button type="button" data-verb="save">Save</button><p>Keep revisions of a design in your browser and return to any of them.</p></li>
+          <li><button type="button" data-verb="compare">Compare</button><p>Hold the original against your version, or save a before and after report as a PDF.</p></li>
+          <li><button type="button" data-verb="export">Export</button><p>Take the result with you as HTML, CSS, React, Next.js, Tailwind, Vue or Shopify Liquid.</p></li>
+        </ul>
+      </section>
+
+      <!-- Scroll story -->
+      <section class="story" id="transform">
+        <div class="story-pin">
+          <div class="story-side">
+            <h2 data-edit="Heading" data-kind="text">From raw HTML to ready, in eight tweaks</h2>
+            <ol class="story-steps">
+              <li><button type="button">Set the type</button></li>
+              <li><button type="button">Choose a palette</button></li>
+              <li><button type="button">Open up the spacing</button></li>
+              <li><button type="button">Shape buttons and cards</button></li>
+              <li><button type="button">Move the picture</button></li>
+              <li><button type="button">Say what matters first</button></li>
+              <li><button type="button">Add a little motion</button></li>
+              <li><button type="button">Done</button></li>
+            </ol>
+            <p class="story-code" aria-live="polite"><code></code></p>
+            <a class="link" href="#playground">Skip to the playground</a>
+          </div>
+          <div class="browser story-browser">
+            <div class="editor-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="url">tern-ferries.example</span></div>
+            <div class="tern" aria-label="Sample website being redesigned" role="img">
+              <div class="t-nav"><b>Tern Ferries</b><span>Timetable</span><span>Islands</span><span>Contact</span></div>
+              <div class="t-top">
+                <div class="t-copy">
+                  <p class="t-title">Six islands. One ticket.</p>
+                  <p class="t-lead">Hop on and off all day between Skarn, Little Holm and the four outer islands.</p>
+                  <span class="t-btn">Buy a day ticket</span>
+                </div>
+                <div class="t-pic">
+                  <svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                    <path class="t-sky" d="M0 0h400v260H0z" /><circle class="t-sun" cx="300" cy="84" r="38" />
+                    <path class="t-isle" d="M0 158l70-46 58 30 60-54 96 70h116v30H0z" /><path class="t-sea" d="M0 170h400v90H0z" />
+                    <g class="t-boat"><path class="t-hull" d="M112 178h148l-22 32H134z" /><path class="t-cabin" d="M146 152h74v26h-74zM166 134h28v18h-28z" /></g>
+                    <path class="t-wave" d="M0 214q25-10 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0v46H0z" />
+                  </svg>
+                </div>
+              </div>
+              <div class="t-cards">
+                <div class="t-card"><b>Next boat</b><span>10:40 to Skarn</span></div>
+                <div class="t-card"><b>Bikes</b><span>Travel free</span></div>
+                <div class="t-card"><b>Last boat</b><span>21:15, all islands</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Playground -->
+      <div id="playground">
+        <section class="lab-type">
+          <h2 data-edit="Heading" data-kind="text">Pull the type around</h2>
+          <div class="type-stage"><p class="type-specimen" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Type specimen, editable" spellcheck="false">Loud quiet loud</p></div>
+          <div class="type-presets" role="group" aria-label="Type presets"></div>
+          <div class="type-controls" data-mount="type-controls"></div>
+          <div class="code-line"><pre><code data-mount="type-code"></code></pre><button class="btn" type="button" data-copy="type-code"><svg class="i" aria-hidden="true"><use href="/icons.svg#copy" /></svg>Copy CSS</button></div>
+        </section>
+
+        <section class="lab-color">
+          <div class="color-head">
+            <h2>Repaint everything</h2>
+            <p class="lead">This whole section wears the palette you pick.</p>
+          </div>
+          <div class="color-chips" role="group" aria-label="Palettes"></div>
+          <div class="color-work">
+            <div class="color-preview" data-mount="color-preview"></div>
+            <div class="color-panel">
+              <div data-mount="color-roles"></div>
+              <p class="color-contrast" aria-live="polite"></p>
+              <div class="color-actions" data-mount="color-actions"></div>
+              <div class="code-line"><pre><code data-mount="color-code"></code></pre><button class="btn" type="button" data-copy="color-code"><svg class="i" aria-hidden="true"><use href="/icons.svg#copy" /></svg>Copy variables</button></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="lab-canvas">
+          <div class="canvas-head">
+            <h2 data-edit="Heading" data-kind="text">Build something small</h2>
+            <p data-edit="Paragraph" data-kind="text">Drag a part onto the sheet, or press it to add it at the end.</p>
+          </div>
+          <div class="canvas-tool">
+            <div class="canvas-parts" role="group" aria-label="Parts to add"></div>
+            <div class="canvas-sheet-wrap">
+              <div class="canvas-tools" data-mount="canvas-tools"></div>
+              <div class="canvas-sheet" data-mount="canvas-sheet"></div>
+            </div>
+            <aside class="panel" data-mount="canvas-panel" aria-label="Part settings"></aside>
+          </div>
+          <p class="canvas-status" role="status"></p>
+        </section>
+
+        <section class="lab-motion">
+          <h2 data-edit="Heading" data-kind="text">Make it move</h2>
+          <div class="motion-stage"><div class="motion-ghost" aria-hidden="true"></div><div class="motion-subject" role="img" aria-label="The shape being animated"><i></i><i></i><i></i><i></i></div></div>
+          <div class="motion-presets" role="group" aria-label="Animation presets"></div>
+          <div class="motion-transport" data-mount="motion-transport"></div>
+          <div class="motion-controls" data-mount="motion-controls"></div>
+          <div class="code-line"><pre><code data-mount="motion-code"></code></pre><button class="btn" type="button" data-copy="motion-code"><svg class="i" aria-hidden="true"><use href="/icons.svg#copy" /></svg>Copy CSS</button></div>
+        </section>
+      </div>
+
+      <!-- AI -->
+      <section class="ai" id="ai" data-edit="AI section" data-kind="box">
+        <h2 data-edit="Heading" data-kind="text">Think it. Type it. Tweak it.</h2>
+        <p class="ai-note"><b>Preset demo.</b> No AI runs on this page: each prompt plays a design we made by hand. In the extension, the AI model you connect does the work.</p>
+        <div class="ai-prompt"><span class="ai-typed" aria-live="polite"></span><span class="ai-caret" aria-hidden="true"></span></div>
+        <div class="ai-grid">
+          <ul class="ai-list" aria-label="Example prompts"></ul>
+          <div class="ai-view">
+            <div class="ai-stage" data-mount="ai-stage"></div>
+            <div class="ai-actions" data-mount="ai-actions"></div>
+          </div>
+        </div>
+        <p class="fine">AI in Tweako needs your own API key. The provider may charge you for its use. No AI credit is included.</p>
+      </section>
+
+      <!-- Before / after -->
+      <section class="compare" id="compare">
+        <div class="compare-head">
+          <h2 data-edit="Heading" data-kind="text">Same content, second chance</h2>
+          <div class="compare-tabs" role="group" aria-label="Examples"></div>
+        </div>
+        <div class="compare-frame" data-mount="compare"></div>
+        <p class="fine">Demonstration designs. None of these companies exist.</p>
+      </section>
+
+      <!-- Responsive -->
+      <section class="screens" id="screens">
+        <h2 data-edit="Heading" data-kind="text">Every screen. Every possibility.</h2>
+        <div class="screens-bar" data-mount="screens-bar"></div>
+        <div class="screens-room" data-mount="screens-room"></div>
+      </section>
+
+      <!-- Code -->
+      <section class="codes" id="code">
+        <div class="codes-head">
+          <h2>From imagination to implementation.</h2>
+          <p>Change the card and watch the code. It is written by the same exporter that ships inside the extension, so treat it the same way: a clean starting point to review, rebuilt from what the browser shows.</p>
+        </div>
+        <div class="codes-grid">
+          <div class="codes-left">
+            <div class="codes-source" role="group" aria-label="What to export"></div>
+            <div class="codes-specimen" data-mount="code-specimen"></div>
+            <div data-mount="code-controls"></div>
+          </div>
+          <div class="codes-right">
+            <div class="codes-tabs" role="tablist" aria-label="Export format"></div>
+            <pre id="code-out" role="tabpanel" tabindex="0" aria-label="Exported code"><code></code></pre>
+            <div class="codes-actions" data-mount="code-actions"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Providers -->
+      <section class="keys" id="providers" data-edit="Providers" data-kind="box">
+        <h2 data-edit="Heading" data-kind="text">Your AI. Your rules.</h2>
+        <div class="keys-grid">
+          <ul class="keys-names" data-protected>
+            <li><button type="button" data-note="One key for many models. The only one that lists prices, so free models can be marked.">OpenRouter</button></li>
+            <li><button type="button" data-note="Claude models, with your own Anthropic key.">Anthropic</button></li>
+            <li><button type="button" data-note="Gemini models. Also the only one that can create images in Tweako.">Google Gemini</button></li>
+            <li><button type="button" data-note="OpenAI models, with your own OpenAI key.">OpenAI</button></li>
+            <li><button type="button" data-note="DeepSeek models, with your own DeepSeek key.">DeepSeek</button></li>
+            <li><button type="button" data-note="Models hosted by Groq, with your own Groq key.">Groq</button></li>
+            <li><button type="button" data-note="Mistral models, with your own Mistral key.">Mistral</button></li>
+          </ul>
+          <div class="keys-route">
+            <div class="route" aria-live="polite">
+              <span class="route-end">Your browser</span>
+              <svg viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30h300" /></svg>
+              <span class="route-end route-to">OpenRouter</span>
+            </div>
+            <p class="route-note"></p>
+            <ul class="keys-facts">
+              <li data-edit="Paragraph" data-kind="text">Your key and your page go straight to the provider you choose. We run no server in between.</li>
+              <li data-edit="Paragraph" data-kind="text">Pick the model yourself. Tweako never switches it for you.</li>
+              <li data-edit="Paragraph" data-kind="text">You are asked before any page content is sent, and you see a preview before anything is applied.</li>
+              <li data-edit="Paragraph" data-kind="text">Editing by hand needs no key and no account.</li>
+            </ul>
+            <p class="fine">Providers may charge you for use. Tweako includes no AI credit.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- How it works -->
+      <section class="how" id="how">
+        <h2 data-edit="Heading" data-kind="text">Six tabs from now, you're done</h2>
+        <div class="how-window" data-step="1">
+          <ol class="how-tabs">
+            <li><button type="button" aria-pressed="true">Install</button></li>
+            <li><button type="button" aria-pressed="false">Open a site</button></li>
+            <li><button type="button" aria-pressed="false">Select</button></li>
+            <li><button type="button" aria-pressed="false">Edit</button></li>
+            <li><button type="button" aria-pressed="false">Compare</button></li>
+            <li><button type="button" aria-pressed="false">Export</button></li>
+          </ol>
+          <div class="how-scene" aria-hidden="true">
+            <div class="how-chrome"><span class="url">any-website.example</span><span class="how-ext"><img src="/icon.svg" alt="" width="22" height="22" /></span></div>
+            <div class="how-page">
+              <div class="how-heading"><span>Fresh bread daily</span></div>
+              <div class="how-line"></div><div class="how-line how-short"></div>
+              <div class="how-button">Order now</div>
+              <div class="how-frame"><b>h1</b></div>
+              <div class="how-panel"><i></i><i></i><i></i><i></i></div>
+              <div class="how-wipe"></div>
+              <pre class="how-code">h1 {
+  color: #ed1c24;
+  font-weight: 800;
+  font-stretch: 130%;
+}</pre>
+              <svg class="how-pointer" viewBox="0 0 24 24"><path d="M4 2l16 9-7 2-3 7z" /></svg>
+            </div>
+          </div>
+          <div class="how-text">
+            <p>Add Tweako from the Chrome Web Store, then pin its icon so it stays in the toolbar.</p>
+            <p>Go to the page you want to change and click the icon. That click lets Tweako into this one tab. Chrome's own pages and the Web Store stay closed to it.</p>
+            <p>Press Start editing and click any element. A frame shows what you picked.</p>
+            <p>Change it in the panel, or describe the change and let your connected AI model plan it.</p>
+            <p>Flip between the original and your version, check phone and tablet widths, undo what you don't like.</p>
+            <p>Choose a format and copy the code into your project.</p>
+          </div>
+        </div>
+        <div class="install" id="install" data-protected>
+          <div class="install-beta">
+            <h3>Tweako is an unlisted beta</h3>
+            <p>There is no public Chrome Web Store page yet. Write to us and we'll help you get the beta.</p>
+            <a class="cta" href="mailto:devtalha86@gmail.com?subject=Tweako%20AI%20beta%20access"><span>Ask for beta access</span><svg class="i" aria-hidden="true"><use href="/icons.svg#arrow-right" /></svg></a>
+          </div>
+          <div class="install-live">
+            <h3>Tweako is in the Chrome Web Store</h3>
+            <p>It is a beta, so tell us what breaks.</p>
+            <a class="cta" href="%STORE_HREF%"><span>Add to Chrome</span><svg class="i" aria-hidden="true"><use href="/icons.svg#puzzle" /></svg></a>
+          </div>
+          <p>First time? <a href="/docs.html">Read how to use it</a>.</p>
+        </div>
+      </section>
+
+      <!-- Trust -->
+      <section class="trust" id="trust">
+        <div class="trust-demo">
+          <h2><span class="trust-old">The real website never changes.</span><span class="trust-new" aria-hidden="true">The real website is mine now!</span></h2>
+          <button class="btn" type="button"><svg class="i" aria-hidden="true"><use href="/icons.svg#pencil" /></svg><span>Edit this line</span></button>
+        </div>
+        <dl data-protected>
+          <div><dt>Only in your browser</dt><dd>Tweako does not touch the website's server or its source code. Other visitors see nothing.</dd></div>
+          <div><dt>Gone after a reload</dt><dd>Live edits disappear when the page reloads. Save a revision or export the code to keep them.</dd></div>
+          <div><dt>One tab at a time</dt><dd>The extension sees a page only after you click its icon there.</dd></div>
+          <div><dt>Nothing sent without asking</dt><dd>Page content leaves your browser only when you use AI, after you agree. <a href="/privacy.html">Read the privacy policy</a>.</dd></div>
+          <div><dt>No key for manual editing</dt><dd>Only AI features need a provider, a key and a model you choose.</dd></div>
+          <div><dt>Made by BrightAnts</dt><dd>Tweako is not made or endorsed by Google or by any AI provider named here.</dd></div>
+        </dl>
+      </section>
+    </main>
+
+    <footer class="end" data-protected>
+      <h2>Make the web yours.</h2>
+      <div class="end-row">
+        <p>Stop imagining how a website could look. Start redesigning it.</p>
+        <a class="cta cta-big" href="%STORE_HREF%"><span>Add to Chrome</span><svg class="i" aria-hidden="true"><use href="/icons.svg#puzzle" /></svg></a>
+      </div>
+      <div class="end-mark" role="img" aria-label="Tweako"></div>
+      <div class="end-foot">
+        <nav aria-label="Footer">
+          <a href="#features">Features</a><a href="#playground">Playground</a><a href="#ai">AI</a><a href="#code">Code export</a><a href="#how">How it works</a>
+        </nav>
+        <nav aria-label="Help">
+          <a href="/docs.html">Documentation</a><a href="/support.html">Support</a><a href="/privacy.html">Privacy policy</a><a class="store-only" href="%STORE_HREF%">Chrome Web Store</a>
+        </nav>
+        <p class="end-by"><img src="/brightants.png" alt="" width="36" height="36" loading="lazy" /><span><b>Powered by BrightAnts</b>, the company that designs and builds Tweako AI.</span></p>
+      </div>
+    </footer>
+
+    <div class="edit-dock" data-protected hidden></div>
+    <noscript><p class="noscript">The live editor on this page needs JavaScript. Everything else can be read without it.</p></noscript>
+  </body>
+</html>

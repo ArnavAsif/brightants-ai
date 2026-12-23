@@ -1,0 +1,463 @@
+/* Type: a specimen sheet */
+.lab-type {
+  padding: var(--gap-section) var(--edge);
+}
+.lab-type h2 {
+  font-stretch: 140%;
+  font-size: clamp(1.5rem, 4.6vw, 4.4rem);
+}
+.type-stage {
+  display: grid;
+  align-items: center;
+  min-height: clamp(15rem, 34vw, 30rem);
+  margin: 1.5rem calc(var(--edge) * -1);
+  padding: 1.5rem var(--edge);
+  overflow: hidden;
+  background: var(--blush);
+  background-image: repeating-linear-gradient(0deg, rgb(237 28 36 / 0.22) 0 1px, transparent 1px 3rem);
+}
+.type-specimen {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  outline-offset: 8px;
+}
+.type-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 2rem;
+  align-items: baseline;
+}
+.type-presets button {
+  min-height: 3rem;
+  padding: 0;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  font-size: 1.7rem;
+  line-height: 1.3;
+}
+.type-presets button:hover,
+.type-presets button[aria-pressed="true"] {
+  border-color: var(--red);
+}
+.type-controls,
+.motion-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 0.9rem 3rem;
+  margin: 1.75rem 0;
+  padding: 1.5rem 0;
+  border-block: 1.5px solid var(--ink);
+}
+.type-controls .fields,
+.motion-controls .fields {
+  display: contents;
+}
+
+/* Color: the section is the swatch */
+.lab-color {
+  --c-paper: #fff4e8;
+  --c-ink: #1b1440;
+  --c-accent: #ed1c24;
+  --c-soft: #ffd9c2;
+  --c-on: #ffffff;
+  padding: var(--gap-section) var(--edge);
+  background: var(--c-paper);
+  color: var(--c-ink);
+  transition:
+    background-color 0.6s,
+    color 0.6s;
+}
+.lab-color .lead {
+  color: inherit;
+}
+.color-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 3rem;
+  align-items: end;
+  justify-content: space-between;
+}
+.color-head h2 {
+  font-stretch: 70%;
+  font-size: clamp(3rem, 9vw, 8.5rem);
+}
+.color-head .lead {
+  max-width: 17rem;
+}
+.color-chips {
+  display: flex;
+  height: clamp(9rem, 17vw, 14rem);
+  margin: 2rem 0;
+}
+.color-chips button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  transition: flex 0.5s var(--ease);
+}
+.color-chips button:hover,
+.color-chips button[aria-pressed="true"] {
+  flex: 2;
+}
+.color-chips i {
+  flex: 1;
+  width: 100%;
+}
+.color-chips i:nth-child(3) {
+  flex: 2;
+}
+.color-chips span {
+  overflow: hidden;
+  width: 100%;
+  padding-top: 0.5rem;
+  color: var(--c-ink);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.color-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(18rem, 1fr);
+  gap: clamp(1.5rem, 4vw, 4rem);
+  align-items: start;
+}
+.color-preview {
+  border: 1.5px solid var(--c-ink);
+}
+.color-panel {
+  --thumb: var(--c-accent);
+  display: grid;
+  gap: 1.1rem;
+  min-width: 0;
+}
+.color-panel :focus-visible,
+.color-chips :focus-visible {
+  outline-color: var(--c-ink);
+}
+.color-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.color-contrast {
+  font-weight: 600;
+}
+
+/* Canvas: grid paper */
+.lab-canvas {
+  padding: var(--gap-section) var(--edge);
+}
+.canvas-head {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 3rem;
+  align-items: end;
+  margin-bottom: 2rem;
+}
+.canvas-head p {
+  max-width: 26rem;
+  justify-self: end;
+}
+.canvas-tool {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr) 20rem;
+  border: 1.5px solid var(--ink);
+  background: #fff;
+}
+.canvas-parts {
+  display: grid;
+  align-content: start;
+  border-right: 1.5px solid var(--ink);
+}
+.canvas-parts button {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  min-height: 3.1rem;
+  padding: 0 0.9rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  font-weight: 550;
+  cursor: grab;
+  touch-action: none;
+}
+.canvas-parts button:hover {
+  background: var(--butter);
+}
+.canvas-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1.5px solid var(--ink);
+}
+.canvas-tools .btn {
+  border-color: transparent;
+}
+.canvas-sheet-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.canvas-sheet {
+  position: relative;
+  flex: 1;
+  min-height: 34rem;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(#dfe9f4 1px, transparent 1px), linear-gradient(90deg, #dfe9f4 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.node {
+  position: relative;
+  cursor: grab;
+}
+.node[data-selected] {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.node[data-dragging] {
+  opacity: 0.35;
+}
+.node-grip {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: -2px;
+  display: none;
+  width: 2rem;
+  height: 2.4rem;
+  margin-top: -1.2rem;
+  place-items: center;
+  border: 0;
+  background: var(--blue);
+  color: #fff;
+  cursor: grab;
+  touch-action: none;
+  translate: -100%;
+}
+.node[data-selected] > .node-grip {
+  display: grid;
+}
+.node-container {
+  min-height: 4.5rem;
+}
+.node-container:not(:has(> .node))::after {
+  content: "Drop parts in here";
+  color: var(--ink-2);
+  font-size: 0.9rem;
+}
+.drop-line {
+  height: 4px;
+  margin: 2px 0;
+  background: var(--red);
+}
+.drag-ghost {
+  position: fixed;
+  z-index: 80;
+  top: 0;
+  left: 0;
+  padding: 0.5rem 0.9rem;
+  background: var(--red-deep);
+  color: #fff;
+  font-weight: 650;
+  pointer-events: none;
+}
+.canvas-status {
+  min-height: 1.6rem;
+  margin-top: 0.75rem;
+  color: var(--ink-2);
+}
+.canvas-empty {
+  color: var(--ink-2);
+}
+@media (max-width: 1080px) {
+  .canvas-tool {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .canvas-parts {
+    display: flex;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1.5px solid var(--ink);
+  }
+  .canvas-parts button {
+    border-right: 1px solid var(--line);
+    border-bottom: 0;
+    white-space: nowrap;
+    touch-action: pan-x;
+  }
+  .canvas-tool .panel {
+    border-top: 1.5px solid var(--ink);
+    border-left: 0;
+  }
+  .canvas-sheet {
+    min-height: 24rem;
+    padding-left: 2.4rem;
+  }
+}
+@media (max-width: 760px) {
+  .canvas-head,
+  .color-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .canvas-head p {
+    justify-self: start;
+  }
+}
+
+/* Motion: a stage with a timeline */
+.lab-motion {
+  padding: var(--gap-section) var(--edge);
+  background: var(--butter);
+}
+.lab-motion h2 {
+  font-stretch: 56%;
+  font-size: clamp(3.2rem, 11vw, 11rem);
+  letter-spacing: 0.012em;
+  text-transform: uppercase;
+}
+.motion-stage {
+  position: relative;
+  display: grid;
+  height: clamp(18rem, 34vw, 27rem);
+  margin-top: 1rem;
+  overflow: hidden;
+  place-items: center;
+  border: 1.5px solid var(--ink);
+  background: #fff8df;
+}
+.motion-stage::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 calc(50% - 6.5rem);
+  border-bottom: 1.5px solid var(--ink);
+}
+.motion-subject,
+.motion-ghost {
+  position: absolute;
+  inset: calc(50% - 6.5rem) auto auto calc(50% - 6.5rem);
+  width: 13rem;
+  height: 13rem;
+  border-radius: 18px;
+}
+.motion-ghost {
+  border: 1.5px dashed var(--ink);
+  opacity: 0.35;
+}
+.motion-subject {
+  background: var(--blue);
+  overflow: hidden;
+}
+.motion-subject i {
+  position: absolute;
+  border-radius: 10%;
+  background: #fff;
+  transform: rotate(14.6deg);
+}
+.motion-subject i:nth-child(1) {
+  inset: 11.5% 50% 50.7% 20%;
+}
+.motion-subject i:nth-child(2) {
+  inset: 21% 12.4% 56% 58%;
+}
+.motion-subject i:nth-child(3) {
+  inset: 55% 59.7% 21.8% 11%;
+}
+.motion-subject i:nth-child(4) {
+  inset: 50% 21.5% 12.3% 48.7%;
+}
+.motion-presets {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  border: 1.5px solid var(--ink);
+  border-top: 0;
+}
+.motion-presets button {
+  min-height: 3.2rem;
+  border: 0;
+  border-right: 1px solid var(--ink);
+  background: none;
+  font-weight: 650;
+}
+.motion-presets button:last-child {
+  border: 0;
+}
+.motion-presets button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+.motion-transport {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 1rem;
+}
+.motion-transport input {
+  flex: 1;
+  --thumb: var(--red);
+}
+@media (max-width: 760px) {
+  .motion-presets {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .motion-presets button:nth-child(-n + 4) {
+    border-bottom: 1px solid var(--ink);
+  }
+  .motion-presets button:nth-child(4) {
+    border-right: 0;
+  }
+  .code-line {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+.color-preview .halden {
+  --lamp: var(--c-accent);
+  --metal: var(--c-ink);
+  background-color: var(--c-paper);
+  color: var(--c-ink);
+}
+[data-mode="dark"] .halden {
+  --glow: 0.34;
+}
+.color-preview .h-card {
+  background-color: var(--c-soft);
+  color: var(--c-ink);
+}
+.color-preview .h-cta {
+  background-color: var(--c-accent);
+  color: var(--c-on);
+}
+/* "Use on this page": these sections take the palette, tools inside them keep their own colors */
+.themed {
+  --paper: var(--c-paper);
+  --ink: var(--c-ink);
+  --ink-2: color-mix(in srgb, var(--c-ink) 82%, var(--c-paper));
+  --line: color-mix(in srgb, var(--c-ink) 25%, var(--c-paper));
+  --sky: var(--c-soft);
+  --blush: var(--c-soft);
+  --butter: var(--c-soft);
+  --blue: var(--c-accent);
+  background-color: var(--c-paper);
+  color: var(--c-ink);
+}
+.themed .stretch-tag {
+  color: var(--c-on);
+}
+.themed :is(.editor, .ai-stage, .cta) {
+  --paper: #fcfbf8;
+  --ink: #0a1033;
+  --ink-2: #4a5070;
+  --line: #d8d5cb;
+  --blue: #015db8;
+}

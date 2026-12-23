@@ -1,20 +1,36 @@
+/* The how-to, privacy and support pages. The extension ships these files too, so they need no script and no build. */
+@font-face {
+  font-family: "Anybody";
+  src: url("fonts/anybody.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 50% 150%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("fonts/instrument-sans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
 :root {
   color-scheme: light dark;
-  --ink: #14213a;
-  --muted: #4c5a75;
-  --line: #d9e2f2;
-  --paper: #ffffff;
-  --wash: #eef4ff;
-  --brand: #1a55d8;
+  --ink: #0a1033;
+  --muted: #4a5070;
+  --line: #d8d5cb;
+  --paper: #fcfbf8;
+  --wash: #cfe4fa;
+  --brand: #015db8;
+  --red: #ed1c24;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --ink: #e8eefb;
-    --muted: #a9b6d0;
-    --line: #26344f;
-    --paper: #0f1729;
-    --wash: #16213a;
-    --brand: #8ab4ff;
+    --ink: #eef1fb;
+    --muted: #b3bbd6;
+    --line: #2b3563;
+    --paper: #0a1033;
+    --wash: #1a2658;
+    --brand: #8fc4ff;
+    --red: #ff6a5f;
   }
 }
 * {
@@ -24,56 +40,70 @@ body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font: 17px/1.65 system-ui, "Segoe UI", Roboto, sans-serif;
+  font: 17px/1.65 "Instrument Sans", system-ui, "Segoe UI", Roboto, sans-serif;
 }
 header,
 main,
 footer {
-  max-width: 46rem;
+  max-width: 48rem;
   margin: 0 auto;
   padding: 0 1.25rem;
 }
 header {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1.25rem;
+  gap: 0.25rem 1.5rem;
   align-items: center;
   padding-block: 1.25rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1.5px solid var(--ink);
 }
 header picture {
   margin-right: auto;
   line-height: 0;
 }
+header a {
+  padding: 0.35rem 0;
+  color: var(--ink);
+  font-weight: 550;
+  text-decoration: none;
+}
+header a:hover,
+header a[aria-current] {
+  box-shadow: 0 3px 0 var(--red);
+}
 a {
   color: var(--brand);
+  text-underline-offset: 0.2em;
 }
 a:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 3px solid var(--brand);
   outline-offset: 3px;
 }
 h1 {
-  margin: 2.5rem 0 0.75rem;
-  font-size: clamp(1.9rem, 6vw, 2.75rem);
-  line-height: 1.15;
+  margin: 3.5rem 0 1rem;
+  font: 800 clamp(2.3rem, 8vw, 4.25rem) / 0.98 "Anybody", "Arial Black", sans-serif;
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
 h2 {
-  margin: 2.5rem 0 0.5rem;
-  font-size: 1.3rem;
-  line-height: 1.3;
+  margin: 2.75rem 0 0.5rem;
+  padding-top: 0.9rem;
+  border-top: 1.5px solid var(--ink);
+  font: 750 1.4rem/1.25 "Anybody", "Arial Black", sans-serif;
 }
 li {
   margin-block: 0.35rem;
+}
+li::marker {
+  color: var(--red);
+  font-weight: 700;
 }
 .lead {
   color: var(--muted);
   font-size: 1.15rem;
 }
 .note {
-  padding: 0.9rem 1.1rem;
-  border-radius: 0.75rem;
+  padding: 1rem 1.2rem;
   background: var(--wash);
 }
 .scroll {
@@ -95,9 +125,9 @@ footer {
   display: flex;
   gap: 1rem;
   align-items: center;
-  margin-top: 3.5rem;
+  margin-top: 4rem;
   padding-block: 1.25rem 2.5rem;
-  border-top: 1px solid var(--line);
+  border-top: 1.5px solid var(--ink);
   color: var(--muted);
   font-size: 0.95rem;
 }

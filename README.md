@@ -2,7 +2,7 @@
 
 **AI-based UI experimentation.** Made by BrightAnts.
 
-**Current Version**: `0.5.4`
+**Current Version**: `0.6.0`
 
 Tweako AI is a Chrome extension for trying out design changes on any web page, in your own browser: by hand, or by describing them to an AI model you connect with your own API key. Changes can be exported as code. The real website is never changed.
 
@@ -36,6 +36,7 @@ This updates every version number and adds a row here and in [CHANGELOG.md](./CH
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 0.6.0 | 2026-12-23 | New interactive website: a working editor in the hero, Edit this website, playgrounds for type, color, layout and motion, and code export with the extension's own exporter; The help pages inside the extension have the new look |
 | 0.5.4 | 2026-12-23 | Support address added to the support and privacy pages |
 | 0.5.3 | 2026-12-23 | Sharper extension icon, redrawn from the clear original |
 | 0.5.2 | 2026-12-23 | More room in the panel's header; Powered by BrightAnts now has its own line at the bottom of every tab |
@@ -52,7 +53,7 @@ This updates every version number and adds a row here and in [CHANGELOG.md](./CH
 ## Workspace Layout
 
 - `apps/extension` — WXT Chrome Manifest V3 Extension (Side Panel + isolated Shadow DOM overlays + Service Worker)
-- `apps/website` — Home, privacy policy, how-to and support pages, also shown inside the extension
+- `apps/website` — The interactive website. Its privacy policy, how-to and support pages are also shown inside the extension
 - `apps/api` — Optional AI gateway and project database. The extension has not used it since 0.5.0
 - `apps/dashboard` — Project & Client Revision Management Dashboard
 - `apps/local-bridge` — Secure localhost bridge for source mapping, diff previews, patch application & rollback

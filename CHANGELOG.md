@@ -2,6 +2,11 @@
 
 All notable changes to BrightAnts AI are documented in this file.
 
+## [0.6.0] - 2026-12-23
+
+- New interactive website: a working editor in the hero, Edit this website, playgrounds for type, color, layout and motion, and code export with the extension's own exporter
+- The help pages inside the extension have the new look
+
 ## [0.5.4] - 2026-12-23
 
 - Support address added to the support and privacy pages

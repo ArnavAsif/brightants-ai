@@ -1,0 +1,110 @@
+.trust {
+  padding: var(--gap-section) var(--edge);
+}
+.trust h2 {
+  position: relative;
+  font-stretch: 92%;
+}
+.trust h2 span {
+  display: block;
+  transition: clip-path 0.7s var(--ease);
+}
+.trust-new {
+  position: absolute;
+  inset: 0;
+  background: var(--paper);
+  color: var(--red);
+  font-family: "Fraunces", serif;
+  font-weight: 600;
+  clip-path: inset(0 100% 0 0);
+}
+.trust[data-edited] .trust-new {
+  clip-path: inset(0);
+}
+.trust .btn {
+  margin-top: 1.5rem;
+}
+.trust dl {
+  columns: 3 17rem;
+  column-gap: clamp(2rem, 5vw, 5rem);
+  margin-top: 3.5rem;
+}
+.trust dl div {
+  padding: 1.1rem 0 1.9rem;
+  border-top: 1.5px solid var(--ink);
+  break-inside: avoid;
+}
+.trust dt {
+  font: 750 1.35rem/1.2 var(--display);
+}
+.trust dd {
+  margin-top: 0.4rem;
+  color: var(--ink-2);
+}
+
+.end {
+  padding: clamp(4rem, 9vw, 8rem) var(--edge) 2rem;
+  overflow: hidden;
+  background: linear-gradient(104.6deg, var(--sky) 58%, var(--blush) 58.1%);
+}
+.end h2 {
+  font-size: clamp(2.6rem, 10.2vw, 11.5rem);
+  font-stretch: var(--pull, 100%);
+}
+.end-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem 3rem;
+  align-items: center;
+  justify-content: space-between;
+  margin: 2rem 0 clamp(3rem, 7vw, 6rem);
+}
+.end-row p {
+  max-width: 28rem;
+  font-size: clamp(1.15rem, 1.8vw, 1.5rem);
+}
+/* The real wordmark as a mask, so the blue-red edge can follow the pointer */
+.end-mark {
+  aspect-ratio: 640 / 146;
+  background: linear-gradient(
+    104.6deg,
+    var(--blue) calc(var(--x, 62%) - 0.1%),
+    var(--red) calc(var(--x, 62%) + 0.1%)
+  );
+  mask: url("/tweako.svg") center / contain no-repeat;
+}
+.end-foot {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 1.5rem clamp(2rem, 6vw, 6rem);
+  align-items: start;
+  margin-top: clamp(2.5rem, 5vw, 4rem);
+  padding-top: 1.5rem;
+  border-top: 1.5px solid var(--ink);
+}
+.end-foot nav {
+  display: grid;
+}
+.end-foot a {
+  padding: 0.3rem 0;
+  text-decoration: none;
+}
+.end-foot a:hover {
+  text-decoration: underline;
+}
+.end-by {
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+  justify-self: end;
+  max-width: 24rem;
+}
+@media (max-width: 760px) {
+  .end-foot {
+    grid-template-columns: 1fr 1fr;
+  }
+  .end-by {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}

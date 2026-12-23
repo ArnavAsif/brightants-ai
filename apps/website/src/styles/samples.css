@@ -1,0 +1,156 @@
+/* Halden, the made-up lamp shop. Its layout answers to its own width, not to the window. */
+.halden {
+  --lamp: #ed1c24;
+  --metal: #0a1033;
+  --glow: 0.18;
+  container-type: inline-size;
+  width: 100%;
+  min-height: 100%;
+  background-color: #f7efe4;
+  color: #221a3a;
+  font-family: "Instrument Sans", sans-serif;
+  line-height: 1.4;
+}
+.halden,
+.halden * {
+  transition:
+    color 0.4s,
+    background-color 0.4s,
+    border-color 0.4s,
+    border-radius 0.4s var(--ease),
+    padding 0.4s var(--ease),
+    fill 0.4s,
+    opacity 0.4s;
+}
+.h-nav {
+  display: flex;
+  gap: 1.4em;
+  align-items: baseline;
+  padding: 1rem 1.75rem;
+  font-size: 0.875rem;
+}
+.h-nav b {
+  margin-right: auto;
+  font-size: 1.15rem;
+}
+.h-hero {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.75rem 1.75rem 1.25rem;
+}
+.h-copy {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+  min-width: 0;
+}
+.h-title {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+  width: 100%;
+}
+.h-lead {
+  max-width: 34ch;
+  font-size: 16px;
+}
+.h-cta {
+  display: inline-block;
+  padding: 12px 20px;
+  border: 0 solid;
+  border-radius: 4px;
+  background-color: #221a3a;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+.h-art svg {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+}
+.halden .glow {
+  fill: #ffd36b;
+  opacity: var(--glow);
+}
+.halden .metal {
+  fill: var(--metal);
+}
+.halden .shade {
+  fill: var(--lamp);
+}
+.halden .shine {
+  fill: #fff;
+  opacity: 0.35;
+}
+.h-cards {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0 1.75rem 1.75rem;
+}
+.h-card {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr auto;
+  gap: 0 0.75rem;
+  align-items: center;
+  padding: 12px;
+  border: 0 solid;
+  border-radius: 4px;
+  background-color: #ffffff;
+  color: #221a3a;
+  font-size: 15px;
+}
+.h-card svg {
+  display: block;
+  width: 100%;
+}
+.h-card p {
+  font-weight: 600;
+}
+@container (min-width: 480px) {
+  .h-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .h-card {
+    grid-template-columns: 1fr;
+    gap: 0.35rem;
+    align-content: start;
+  }
+  .h-card svg {
+    height: 84px;
+    margin-bottom: 0.4rem;
+  }
+}
+@container (min-width: 600px) {
+  .h-hero {
+    grid-template-columns: 1.15fr 1fr;
+  }
+  .h-title {
+    font-size: 52px;
+  }
+}
+@container (min-width: 900px) {
+  .h-title {
+    font-size: 76px;
+  }
+  .h-nav,
+  .h-hero,
+  .h-cards {
+    padding-inline: 3rem;
+  }
+  .h-art svg {
+    max-height: 340px;
+  }
+}
+@container (max-width: 359px) {
+  .h-nav span {
+    display: none;
+  }
+  .h-nav::after {
+    content: "Menu";
+  }
+}

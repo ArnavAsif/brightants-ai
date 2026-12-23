@@ -6,6 +6,7 @@ export const VERSION_FILES = [
   "apps/dashboard/package.json",
   "apps/local-bridge/package.json",
   "apps/mcp-server/package.json",
+  "apps/website/package.json",
   "apps/extension/wxt.config.ts",
   "apps/api/src/app.ts",
   "apps/local-bridge/src/bridge.ts",

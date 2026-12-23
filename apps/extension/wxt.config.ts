@@ -3,7 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import { PROVIDER_IDS, PROVIDERS } from "@webmorph/ai-engine";
 
-const SITE_FILES = ["index.html", "privacy.html", "docs.html", "support.html", "style.css", "brightants.png", "tweako.png", "tweako-dark.png", "icon.svg"];
+const SITE_FILES = ["privacy.html", "docs.html", "support.html", "style.css", "brightants.png", "tweako.png", "tweako-dark.png", "icon.svg", "fonts/anybody.woff2", "fonts/instrument-sans.woff2", "fonts/OFL.txt"];
 
 export default defineConfig({
   modules: ["@wxt-dev/module-react"],
@@ -22,8 +22,13 @@ export default defineConfig({
     ],
   }),
   hooks: {
-    // The same pages as the public website, so the policy can be read before anything is agreed to
+    // The same help pages as the public website, so the policy can be read before anything is agreed to
     "build:publicAssets": (_wxt, files) => {
+      // The public home page is an app with scripts of its own; the extension carries a plain one instead
+      files.push({
+        relativeDest: "site/index.html",
+        absoluteSrc: fileURLToPath(new URL("../website/extension-home.html", import.meta.url)),
+      });
       for (const file of SITE_FILES) {
         files.push({
           relativeDest: `site/${file}`,
@@ -37,7 +42,7 @@ export default defineConfig({
     short_name: "Tweako AI",
     description:
       "AI-based UI experimentation by BrightAnts. Restyle any web page in your own browser, by hand or with your own AI key.",
-    version: "0.5.4",
+    version: "0.6.0",
     // "debugger" drives the device preview and takes the pictures of a change report; Chrome does not allow it to be optional
     permissions: ["activeTab", "sidePanel", "storage", "scripting", "debugger"],
     // Asked for one by one, when the user connects that AI provider with their own key

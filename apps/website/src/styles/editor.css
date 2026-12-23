@@ -1,0 +1,338 @@
+.editor,
+.browser {
+  border: 1.5px solid var(--ink);
+  background: #fff;
+  color: #0a1033;
+}
+.editor-bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 3.25rem;
+  padding: 0.25rem 0.75rem;
+  border-bottom: 1.5px solid var(--ink);
+  background: var(--paper-2);
+}
+.dots {
+  display: flex;
+  gap: 5px;
+}
+.dots i {
+  width: 11px;
+  height: 14px;
+  border-radius: 2px;
+  background: #0a1033;
+  transform: rotate(14.6deg);
+}
+.dots i:nth-child(2) {
+  background: var(--blue);
+}
+.dots i:nth-child(3) {
+  background: var(--red);
+}
+.url {
+  overflow: hidden;
+  color: var(--ink-2);
+  font: 0.85rem/1.4 var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editor-tools {
+  display: flex;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+.editor-tools .btn {
+  border-color: transparent;
+}
+.editor-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+}
+.stage {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+}
+.stage [data-el] {
+  cursor: pointer;
+}
+.panel {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  padding: 1rem;
+  border-left: 1.5px solid var(--ink);
+  background: var(--paper);
+  min-width: 0;
+}
+.panel-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  font-weight: 700;
+}
+.fields {
+  display: grid;
+  gap: 0.8rem;
+}
+.field {
+  display: grid;
+  grid-template-columns: 6.2rem minmax(0, 1fr) 3.6rem;
+  gap: 0.6rem;
+  align-items: center;
+  font-size: 0.92rem;
+}
+.field output {
+  font: 0.82rem/1 var(--mono);
+  text-align: right;
+}
+.field textarea,
+.field select,
+.field input[type="number"] {
+  grid-column: 2 / -1;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.6rem;
+  border: 1.5px solid var(--line);
+  border-radius: 3px;
+  background: #fff;
+  color: #0a1033;
+}
+.field textarea {
+  height: 4.2rem;
+  resize: vertical;
+}
+.field-color {
+  grid-template-columns: 6.2rem 3rem 1fr;
+}
+.field-color output {
+  text-align: left;
+}
+input[type="color"] {
+  width: 3rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  background: none;
+  cursor: pointer;
+}
+input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+input[type="color"]::-webkit-color-swatch {
+  border: 0;
+}
+input[type="range"] {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 2rem;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px;
+  background: currentColor;
+}
+input[type="range"]::-moz-range-track {
+  height: 2px;
+  background: currentColor;
+}
+/* Slider thumbs are the icon's tilted tile */
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 15px;
+  height: 20px;
+  margin-top: -9px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--thumb, var(--blue));
+  transform: rotate(14.6deg);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 15px;
+  height: 20px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--thumb, var(--blue));
+  transform: rotate(14.6deg);
+}
+.presets {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.4rem;
+}
+
+/* Selection frames */
+.frame {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  left: 0;
+  border: 2px solid #015db8;
+  pointer-events: none;
+}
+.frame[hidden] {
+  display: none;
+}
+.frame-hover {
+  border: 1.5px dashed #015db8;
+}
+.frame b {
+  position: absolute;
+  bottom: 100%;
+  left: -2px;
+  padding: 0.15rem 0.45rem;
+  background: #015db8;
+  color: #fff;
+  font: 600 0.75rem/1.4 var(--text);
+  white-space: nowrap;
+}
+.frame-in b {
+  bottom: auto;
+  top: 0;
+}
+.frame-handle {
+  position: absolute;
+  right: -10px;
+  bottom: -10px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid #015db8;
+  border-radius: 0;
+  background: #fff;
+  cursor: nwse-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+.frame-handle::before {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+.frame-hover .frame-handle {
+  display: none;
+}
+@media (max-width: 900px) {
+  .editor-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .panel {
+    border-top: 1.5px solid var(--ink);
+    border-left: 0;
+  }
+}
+
+/* Edit This Website */
+body.editing {
+  outline: 6px solid #015db8;
+  outline-offset: -6px;
+}
+body.editing [data-edit] {
+  cursor: pointer;
+}
+body.editing [data-edit][contenteditable] {
+  cursor: text;
+}
+.edit-layer {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 40;
+  height: 0;
+}
+.edit-dock {
+  position: fixed;
+  z-index: 60;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  width: min(23rem, calc(100vw - 2.5rem));
+  max-height: calc(100dvh - 6.5rem);
+  overflow-y: auto;
+  border: 1.5px solid #0a1033;
+  background: #fcfbf8;
+  color: #0a1033;
+  box-shadow: 10px 10px 0 #015db8;
+}
+.edit-dock[hidden] {
+  display: none;
+}
+.edit-dock .panel {
+  border: 0;
+}
+.dock-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.35rem 0.5rem 0.35rem 1rem;
+  background: #015db8;
+  color: #fff;
+}
+.dock-bar b {
+  margin-right: auto;
+}
+.dock-bar .btn {
+  border-color: transparent;
+}
+.dock-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.float-bar {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  border: 1.5px solid #0a1033;
+  background: #fff;
+  color: #0a1033;
+}
+.float-bar[hidden] {
+  display: none;
+}
+.float-bar .btn {
+  border: 0;
+  border-radius: 0;
+}
+.float-bar input[type="color"] {
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-left: 1.5px solid #d8d5cb;
+  border-radius: 0;
+}
+@media (max-width: 700px) {
+  .edit-dock {
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: 46dvh;
+    border-width: 1.5px 0 0;
+    box-shadow: none;
+  }
+}
+.pointer-tag {
+  position: fixed;
+  z-index: 70;
+  top: 0;
+  left: 0;
+  padding: 0.2rem 0.5rem;
+  background: var(--red-deep);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.pointer-tag[data-on] {
+  opacity: 1;
+}

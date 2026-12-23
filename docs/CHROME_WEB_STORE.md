@@ -8,7 +8,7 @@ Copy these texts into the Developer Dashboard. Items in [brackets] are for the a
 - **Summary** (from the manifest): AI-based UI experimentation by BrightAnts. Restyle any web page in your own browser, by hand or with your own AI key.
 - **Category**: Developer Tools
 - **Language**: English
-- **Website / homepage**: [address of the deployed `apps/website`]
+- **Website / homepage**: https://tweako.vercel.app/
 - **Support**: devtalha86@gmail.com
 
 **Detailed description**
@@ -51,7 +51,7 @@ Copy these texts into the Developer Dashboard. Items in [brackets] are for the a
 
 All three certifications (no sale, no unrelated use, no use for creditworthiness) match what the code does.
 
-**Privacy policy URL**: [address of the deployed site]/privacy.html
+**Privacy policy URL**: https://tweako.vercel.app/privacy.html
 
 ## Test instructions tab
 
@@ -79,7 +79,7 @@ Nothing here was done for you. Each step needs the owner of the developer accoun
 1. Register at the [Developer Dashboard](https://chrome.google.com/webstore/devconsole) and pay the one-time fee. The account's email cannot be changed later, so use a company address.
 2. Turn on 2-Step Verification for that Google account. Publishing is blocked without it.
 3. Fill in the publisher name, verify the contact email, and make the trader or non-trader declaration. A company that offers this as part of its business is normally a trader, and its name, address and phone number are then shown publicly.
-4. Deploy the privacy site ([PRODUCTION_DEPLOYMENT.md](./PRODUCTION_DEPLOYMENT.md)) and open the privacy page once in a private window.
+4. The website is live at https://tweako.vercel.app/. Open the privacy page once more just before submitting.
 5. Add new item, upload `release/tweako-ai-v<version>-unlisted-beta.zip`.
 6. Fill in the tabs from this file.
 7. Distribution: choose **Unlisted**, not Public.

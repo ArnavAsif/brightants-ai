@@ -21,7 +21,7 @@ The extension has no environment variables and no server. `apps/api`, `apps/dash
 
 ## The website (home, privacy, how to use, support)
 
-Plain files in `apps/website/public`, no build. **It has not been deployed.** The same files are inside the extension, so change them here and rebuild.
+Plain files in `apps/website/public`, no build. **Live at https://tweako.vercel.app/** (checked on 2026-12-23: every file matches this folder). The same files are inside the extension, so change them here and rebuild.
 
 1. In Vercel: Add New, Project, import this repository.
 2. Root Directory: `apps/website`. The rest comes from its `vercel.json`. No environment variables.

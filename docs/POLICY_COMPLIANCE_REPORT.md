@@ -13,8 +13,8 @@ Compared with the official pages as read on 2026-12-23. This is our own check, n
 | Clear disclosure and consent inside the product | [User data FAQ][u] | Missing; sharing was on | High | Dialog before the first request, per provider, with refuse and take back | `ai.spec.ts` "sends nothing before consent" | Pass |
 | Ask again when practices change | [User data FAQ][u] | Missing | Medium | `CONSENT_VERSION` | Code only, no test | Manual review |
 | Only the data the purpose needs | [2026 update][n] | Page address with query was sent | High | Chosen part of the page only, no queries, form values left out, known patterns masked | `ai-plan-limits.test.ts`, `ai.spec.ts` "form contents" | Pass |
-| Privacy policy that names every receiver | [Policies][p] | Missing | High | Page written, names all | `apps/website/public/privacy.html` | Manual review: not deployed |
-| Limited Use statement on the website | [User data FAQ][u] | Missing | Medium | On the privacy page, linked from home | Same file | Manual review: not deployed |
+| Privacy policy that names every receiver | [Policies][p] | Missing | High | Page written, names all | https://tweako.vercel.app/privacy.html, opened without a login | Pass; link still to be entered in the dashboard |
+| Limited Use statement on the website | [User data FAQ][u] | Missing | Medium | On the privacy page, linked from home | Same page, linked from the home page | Pass |
 | Secure transmission | [User data FAQ][u] | `http://127.0.0.1` by default | High | HTTPS only, straight to the provider, key in a header | `ai-providers.test.ts`; package scan | Pass |
 | Sensitive data stored with strong encryption | [User data FAQ][u] | Token in plain text | High | Memory only by default. "Remember" stores the key unencrypted after a clear warning | `ai.spec.ts` "keeps the key" | Manual review |
 | Single purpose | [Policies][p] | Description promised source sync that did not work | Medium | One purpose, claim removed | Manifest, listing | Pass |

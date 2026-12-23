@@ -14,7 +14,7 @@
 - [ ] Try OpenAI, DeepSeek, Groq, Mistral and an OpenRouter generation with working keys, or say in the listing that they are untested
 - [ ] Press Chrome's own Allow and Deny once for a provider: automated tests cannot click that dialog
 - [ ] Try voice typing with a microphone
-- [ ] Website deployed, privacy URL opened while signed out
+- [x] Website deployed, privacy URL opened while signed out: https://tweako.vercel.app/privacy.html
 - [ ] Have somebody read the privacy policy who can answer for it legally
 - [ ] Account: fee, 2-Step Verification, publisher name, trader declaration
 - [ ] Remove API keys that were shared in chats or used for testing, and make new ones

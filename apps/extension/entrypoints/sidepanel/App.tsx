@@ -20,7 +20,6 @@ import {
   Eye,
   FileText,
   EyeOff,
-  GitBranch,
   Globe,
   Grid3x3,
   Hand,
@@ -57,7 +56,6 @@ import {
   Pilcrow,
   Pin,
   Play,
-  PlugZap,
   PlusSquare,
   Power,
   Presentation,
@@ -110,7 +108,10 @@ import type {
 } from "@webmorph/shared-schema";
 import type { LayerTreeNode } from "@webmorph/dom-engine";
 import {
-  requestRemoteAIEditPlan,
+  buildModelContextJson,
+  ProviderError,
+  PROVIDERS,
+  requestAIEditPlan,
   tryDeterministicLocalPlan,
   type ConversationMemory,
 } from "@webmorph/ai-engine";
@@ -121,16 +122,21 @@ import type { ExportArtifact, ExportFormat } from "@webmorph/code-exporter";
 import { createId, t } from "@webmorph/utils";
 import { WmBadge, WmButton } from "@webmorph/ui";
 import {
+  CONSENT_VERSION,
+  consentName,
   sendExtensionMessage,
   useSidePanelStore,
-  validateGatewayUrl,
   type ChatEntry,
+  type ConsentKind,
   type EditorRemoteState,
   type SidePanelTab,
 } from "./store.js";
 import { Card, EmptyState, Waves, type Tone } from "./Card.js";
 import { SpacingRow, StyleGrid } from "./fields.js";
 import { ImageEditor } from "./ImageEditor.js";
+import { AiConsent, openSitePage } from "./AiConsent.js";
+import { AiSettings } from "./AiSettings.js";
+import { requireKey } from "./ai-connection.js";
 import {
   INITIAL_BREAKPOINT,
   IS_DOCKED_IN_PAGE,
@@ -269,10 +275,7 @@ export function App(): React.JSX.Element {
   const [customCssProp, setCustomCssProp] = useState("");
   const [customCssVal, setCustomCssVal] = useState("");
   const [contextTokens, setContextTokens] = useState({ used: 0, budget: 4000 });
-  const [gatewayStatus, setGatewayStatus] = useState<{
-    state: "idle" | "checking" | "ok" | "error";
-    message: string;
-  }>({ state: "idle", message: "" });
+  const [sentPreview, setSentPreview] = useState("");
 
   const abortRef = useRef<AbortController | null>(null);
   const memoryRef = useRef<ConversationMemory>({});
@@ -289,8 +292,11 @@ export function App(): React.JSX.Element {
   }, [theme]);
 
   useEffect(() => {
-    // Restore persisted gateway URL, auth token, privacy, theme & locale across restarts
-    void store.hydratePersistedSettings();
+    void store.hydratePersistedSettings().then(() => {
+      const { ai, loadCatalog } = useSidePanelStore.getState();
+      // Settings shows the reason if this fails
+      loadCatalog(ai.provider).catch(() => {});
+    });
     // Sync initial state from active tab & listen for live content-script events
     refreshState();
     loadProjects();
@@ -309,9 +315,23 @@ export function App(): React.JSX.Element {
           setActiveBreakpoint("global");
           setResponsiveIssues([]);
         }
+        if (msg?.type === "CONTENT_EVENT" && msg.event === "TAB_ALLOWED") void refreshState();
       };
       chrome.runtime.onMessage.addListener(listener);
-      return () => chrome.runtime.onMessage.removeListener(listener);
+      if (IS_DOCKED_IN_PAGE) return () => chrome.runtime.onMessage.removeListener(listener);
+
+      // This panel stays open while the user changes tab or page, so it has to follow
+      const follow = () => void refreshState();
+      const onUpdated = (_id: number, change: { status?: string }, tab: chrome.tabs.Tab) => {
+        if (change.status === "complete" && tab.active) follow();
+      };
+      chrome.tabs.onActivated.addListener(follow);
+      chrome.tabs.onUpdated.addListener(onUpdated);
+      return () => {
+        chrome.runtime.onMessage.removeListener(listener);
+        chrome.tabs.onActivated.removeListener(follow);
+        chrome.tabs.onUpdated.removeListener(onUpdated);
+      };
     }
     return undefined;
   }, []);
@@ -326,6 +346,8 @@ export function App(): React.JSX.Element {
       });
       if (treeRes.ok && treeRes.data) store.setDomTree(treeRes.data);
     } else if (res.error) {
+      // Nothing on this tab can be edited, so do not keep showing the previous one
+      store.resetEditor();
       store.setLastError(res.error);
     }
   }
@@ -464,13 +486,8 @@ export function App(): React.JSX.Element {
     if (r.ok && r.data) store.setEditorState(r.data);
   }
 
-  async function toggleScreenshotSharing(enable: boolean): Promise<void> {
-    const granted = enable ? await chrome.permissions.request({ origins: ["<all_urls>"] }) : false;
-    store.updatePrivacy({ allowScreenshotSharing: granted });
-  }
-
   /** Previews a plan on the page and reports what really happened, not what the AI intended. */
-  async function previewPlan(entryId: string, plan: AIEditPlan, note = ""): Promise<void> {
+  async function previewPlan(entryId: string, plan: AIEditPlan, note = "", footer = ""): Promise<void> {
     const res = await sendExtensionMessage<{
       transaction?: PatchTransaction;
       state?: EditorRemoteState;
@@ -498,7 +515,7 @@ export function App(): React.JSX.Element {
     const skipped =
       records.length - applied + plan.warnings.filter((w) => w.startsWith("Skipped")).length;
     store.updateChatEntry(entryId, {
-      content: `${note}${plan.summary} (${applied} change${applied === 1 ? "" : "s"} previewing live${skipped > 0 ? `, ${skipped} skipped` : ""})`,
+      content: `${note}${plan.summary} (${applied} change${applied === 1 ? "" : "s"} previewing live${skipped > 0 ? `, ${skipped} skipped` : ""})${footer}`,
       plan,
       transactionId: res.data?.transaction?.transactionId,
       status: "ready",
@@ -507,7 +524,10 @@ export function App(): React.JSX.Element {
 
   async function handleAiSubmit(promptOverride?: string): Promise<void> {
     const prompt = (promptOverride ?? aiInput).trim();
-    if (!prompt || aiBusy) return;
+    // The ref changes at once, so a double press cannot start two paid requests
+    if (!prompt || abortRef.current) return;
+    const abort = new AbortController();
+    abortRef.current = abort;
     setAiInput("");
 
     const userMsgId = createId("msg");
@@ -521,8 +541,9 @@ export function App(): React.JSX.Element {
     });
 
     setAiBusy(true);
-    abortRef.current = new AbortController();
     let localPlan: AIEditPlan | null = null;
+    const fail = (content: string) => store.updateChatEntry(assistantMsgId, { content, status: "error" });
+    const pageUrl = async () => (await sendExtensionMessage<EditorRemoteState>({ type: "GET_EDITOR_STATE" })).data?.url;
 
     try {
       const ctxRes = await sendExtensionMessage<CollectedAIContext>({
@@ -546,104 +567,107 @@ export function App(): React.JSX.Element {
       // The keyword solver understands only one simple command, so it is the offline fallback, never the first choice
       localPlan = tryDeterministicLocalPlan(prompt, context, memoryRef.current);
 
-      if (store.privacy.localOnlyMode || !store.privacy.allowAiContextSharing) {
+      const { provider, models } = store.ai;
+      const catalog = useSidePanelStore.getState().catalogs[provider];
+      const model = catalog?.models.find((m) => m.id === models[provider]);
+      const { name } = PROVIDERS[provider];
+      const aiOffReason = store.privacy.localOnlyMode
+        ? "Local-only mode is on, so no AI was asked."
+        : !catalog
+          ? `AI is not connected. Add your own ${name} key in Settings.`
+          : !model
+            ? `Pick a ${name} model in Settings first.`
+            : !(await store.ensureConsent(provider))
+              ? `Nothing was sent, because you did not agree to send page content to ${name}.`
+              : null;
+      if (aiOffReason || !model) {
         if (localPlan && localPlan.operations.length > 0) {
-          await previewPlan(assistantMsgId, localPlan);
+          await previewPlan(assistantMsgId, localPlan, `${aiOffReason} Used a basic built-in edit instead. `);
           return;
         }
-        store.updateChatEntry(assistantMsgId, {
-          content:
-            localPlan?.clarificationQuestion ??
-            "Local-only privacy mode is enabled. This complex request requires a configured AI gateway, or try a direct editing prompt (size, color, icon, sticky, section, spacing).",
-          status: localPlan ? "ready" : "error",
-        });
+        fail(
+          `${aiOffReason} ${localPlan?.clarificationQuestion ?? "Without AI, simple commands still work, such as changing a size, color, icon or section, and so does everything in Design."}`,
+        );
         return;
       }
 
-      const gatewayCheck = validateGatewayUrl(store.aiGatewayUrl);
-      if (!gatewayCheck.valid || !gatewayCheck.normalized) {
-        store.updateChatEntry(assistantMsgId, {
-          content: gatewayCheck.error ?? "Invalid AI Gateway URL. Update it in Settings.",
-          status: "error",
-        });
-        return;
-      }
+      const askedOn = await pageUrl();
+      const shot =
+        store.privacy.allowScreenshotSharing && model.vision !== false
+          ? await sendExtensionMessage<{ dataUrl?: string }>({ type: "CAPTURE_TAB_SCREENSHOT" })
+          : null;
+      const picture = shot?.data?.dataUrl?.split(",")[1];
 
-      const shot = store.privacy.allowScreenshotSharing
-        ? await sendExtensionMessage<{ dataUrl?: string }>({ type: "CAPTURE_TAB_SCREENSHOT" })
-        : null;
-
-      // Request structured plan from AI Gateway with SSE streaming
-      let streamed = "";
-      const remote = await requestRemoteAIEditPlan({
-        gatewayUrl: gatewayCheck.normalized,
-        authToken: store.aiGatewayToken.trim() || undefined,
+      const { plan, usage } = await requestAIEditPlan({
+        provider,
+        key: await requireKey(provider),
+        model,
         prompt,
-        locale,
-        modelConfig: store.modelConfig,
         context,
-        conversationHistory: store.chat.map((c) => ({ role: c.role, content: c.content })),
-        attachments: shot?.data?.dataUrl
-          ? [{ kind: "screenshot", mimeType: "image/jpeg", dataUrl: shot.data.dataUrl }]
-          : [],
-        callbacks: {
-          signal: abortRef.current.signal,
-          onToken: (delta) => {
-            streamed += delta;
-            store.updateChatEntry(assistantMsgId, {
-              content: streamed.slice(-400),
-              status: "streaming",
-            });
-          },
-        },
+        history: store.chat.filter((c) => c.status !== "error").map((c) => ({ role: c.role, content: c.content })),
+        screenshot: picture ? { mimeType: "image/jpeg", data: picture } : undefined,
+        signal: abort.signal,
+        onText: (soFar) =>
+          store.updateChatEntry(assistantMsgId, {
+            content: `${model.name} is writing the edit plan... (${soFar.length} characters)`,
+            status: "streaming",
+          }),
       });
+      store.setModelResult(provider, model.id, { ok: true, text: "Works with your account." });
+      const used = usage
+        ? `\n${usage.inputTokens + usage.outputTokens} tokens${usage.costUsd ? `, $${usage.costUsd.toPrecision(2)}` : ""}`
+        : "";
 
-      if (remote.error || !remote.plan) {
-        store.updateChatEntry(assistantMsgId, {
-          content: remote.error ?? "AI gateway did not return a valid structured edit plan.",
-          status: "error",
-        });
-        return;
-      }
-
-      if (remote.plan.requiresClarification || remote.plan.operations.length === 0) {
+      if (plan.requiresClarification || plan.operations.length === 0) {
         store.updateChatEntry(assistantMsgId, {
           content:
-            remote.plan.clarificationQuestion ??
-            `${remote.plan.summary} — Please reply with more detail (for example, which icon name or style you want).`,
-          plan: remote.plan,
+            plan.clarificationQuestion ??
+            `${plan.summary} — Please reply with more detail (for example, which icon name or style you want).`,
+          plan,
           status: "ready",
         });
         return;
       }
 
-      await previewPlan(assistantMsgId, remote.plan);
-    } catch (err) {
-      const rawMsg = err instanceof Error ? err.message : "AI request failed or cancelled";
-      const isNetworkDown = /failed to fetch|networkerror|load failed|err_connection_refused/i.test(
-        rawMsg,
-      );
-      if (isNetworkDown && localPlan && localPlan.operations.length > 0) {
-        await previewPlan(
-          assistantMsgId,
-          localPlan,
-          "AI gateway unreachable, used a basic local edit instead. ",
-        );
+      if ((await pageUrl()) !== askedOn) {
+        fail("You moved to another page while the AI was working, so nothing was changed. Ask again here if you need it.");
         return;
       }
-      store.updateChatEntry(assistantMsgId, {
-        content: isNetworkDown
-          ? `Cannot reach BrightAnts AI Gateway at ${store.aiGatewayUrl}. Check your Vercel Gateway URL in Settings (or start the local API server for localhost).`
-          : rawMsg,
-        status: "error",
-      });
+      await previewPlan(assistantMsgId, plan, "", used);
+    } catch (err) {
+      const { provider, models } = store.ai;
+      const code = err instanceof ProviderError ? err.code : null;
+      const message = err instanceof Error ? err.message : String(err);
+      if (code && ["no-credit", "no-access", "model-gone", "bad-request"].includes(code)) {
+        store.setModelResult(provider, models[provider] ?? "", { ok: false, text: message });
+      }
+      if ((code === "network" || code === "unavailable") && localPlan && localPlan.operations.length > 0) {
+        await previewPlan(assistantMsgId, localPlan, `${message} Used a basic built-in edit instead. `);
+        return;
+      }
+      fail(message);
     } finally {
       setAiBusy(false);
       abortRef.current = null;
     }
   }
 
-  function startVoiceInput(): void {
+  /** Shows exactly what an AI request would contain for the current selection, without sending it. */
+  async function previewSentData(): Promise<void> {
+    const res = await sendExtensionMessage<CollectedAIContext>({
+      type: "COLLECT_AI_CONTEXT",
+      scope: store.aiScope,
+      prompt: "",
+    });
+    setSentPreview(
+      res.data
+        ? JSON.stringify(JSON.parse(buildModelContextJson(res.data, 48_000)), null, 2)
+        : (res.error?.message ?? "Open a website first."),
+    );
+  }
+
+  async function startVoiceInput(): Promise<void> {
+    if (!(await store.ensureConsent("voice"))) return;
     const SpeechRec =
       (
         window as unknown as {
@@ -899,7 +923,7 @@ export function App(): React.JSX.Element {
   ];
 
   const sel = editor.selected;
-  const imageGateway = validateGatewayUrl(store.aiGatewayUrl);
+  const agreedTo = (Object.keys(store.consents) as ConsentKind[]).filter((k) => store.consents[k] === CONSENT_VERSION);
   const noSelection = (
     <EmptyState
       Icon={MousePointer2}
@@ -915,18 +939,15 @@ export function App(): React.JSX.Element {
 
   return (
     <div className="wm-app flex h-screen select-none flex-col overflow-hidden text-zinc-900 dark:text-zinc-100">
+      <AiConsent />
       <header className="relative z-10 shrink-0">
         <Waves className="right-0 top-0 h-16 w-44 rotate-180 opacity-25 dark:opacity-20" />
-        <div className="relative flex flex-wrap items-center gap-2.5 px-3 pb-1 pt-3 max-[359px]:gap-x-2">
-          <div
-            aria-hidden="true"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-linear-135 from-[#0a8bff] to-[#2a4be8] text-lg font-extrabold text-white shadow-md shadow-blue-600/30"
-          >
-            B
-          </div>
+        <div className="relative flex flex-wrap items-center gap-x-3 gap-y-3.5 px-3 pb-1 pt-4 max-[359px]:gap-x-2">
+          <img src="/site/icon.svg" alt="" className="h-10 w-10 shrink-0 rounded-xl shadow-md shadow-blue-700/25" />
           <div className="min-w-0 flex-1 md:flex-none">
-            <div className="truncate text-sm font-bold leading-tight max-[359px]:text-[13px]">{t(locale, "app.name")}</div>
-            <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] leading-tight">
+            <img src="/site/tweako.png" alt={t(locale, "app.name")} className="h-5 dark:hidden max-[359px]:h-4" />
+            <img src="/site/tweako-dark.png" alt={t(locale, "app.name")} className="hidden h-5 dark:block max-[359px]:h-4" />
+            <div className="mt-1.5 flex items-center gap-2 text-[11px] leading-tight">
               <span className="tabular-nums text-zinc-600 dark:text-zinc-300">
                 v{chrome.runtime.getManifest().version}
               </span>
@@ -1044,7 +1065,7 @@ export function App(): React.JSX.Element {
       {lastError && (
         <div
           role="alert"
-          className="wm-card tone-red mx-3 mt-2 flex shrink-0 items-start gap-2.5 p-2.5"
+          className="wm-card tone-red mx-3 mt-3 flex shrink-0 items-start gap-2.5 p-2.5"
         >
           <span className="wm-chip">
             <TriangleAlert className="h-4 w-4" />
@@ -1066,7 +1087,7 @@ export function App(): React.JSX.Element {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 gap-2.5 p-3 pt-2.5">
+      <div className="flex min-h-0 flex-1 gap-2.5 px-3 pb-2 pt-3">
         <div className="relative w-[62px] shrink-0 overflow-hidden rounded-2xl border border-(--line) bg-(--card)/75 shadow-(--lift)">
           <Waves className="wm-waves bottom-0 left-0 h-32 w-full opacity-75 dark:opacity-40" />
           <nav
@@ -1286,15 +1307,6 @@ export function App(): React.JSX.Element {
                           key={sel.editorId}
                           sel={sel}
                           pageUrl={editor.url}
-                          pageTitle={editor.title}
-                          gateway={
-                            !store.privacy.localOnlyMode && imageGateway.normalized
-                              ? {
-                                  url: imageGateway.normalized,
-                                  token: store.aiGatewayToken.trim() || undefined,
-                                }
-                              : null
-                          }
                           onReplace={(src, label) =>
                             applyOps([{ type: "replaceImage", target: sel.editorId, src }], label)
                           }
@@ -1729,7 +1741,7 @@ export function App(): React.JSX.Element {
                     size="xs"
                     className="w-8 px-0!"
                     variant={voiceActive ? "danger" : "secondary"}
-                    onClick={startVoiceInput}
+                    onClick={() => void startVoiceInput()}
                     title={t(locale, voiceActive ? "ai.voiceStop" : "ai.voiceStart")}
                     aria-label={t(locale, voiceActive ? "ai.voiceStop" : "ai.voiceStart")}
                   >
@@ -2108,64 +2120,7 @@ export function App(): React.JSX.Element {
                 </WmButton>
               </Card>
 
-              <Card title="AI model" Icon={Sparkles} tone="violet">
-                <select
-                  aria-label="AI Provider"
-                  value={store.modelConfig.provider}
-                  onChange={(e) => {
-                    const nextProvider = e.target.value as typeof store.modelConfig.provider;
-                    const defaultModelByProvider: Record<typeof nextProvider, string> = {
-                      gemini: "auto",
-                      openai: "gpt-4.1-mini",
-                      anthropic: "claude-3-5-sonnet-latest",
-                      "openai-compatible": "gpt-4.1-mini",
-                      ollama: "llama3.2",
-                    };
-                    store.setModelConfig({
-                      provider: nextProvider,
-                      model: defaultModelByProvider[nextProvider],
-                    });
-                  }}
-                  className="wm-input"
-                >
-                  <option value="gemini">Google Gemini</option>
-                  <option value="openai">OpenAI</option>
-                  <option value="anthropic">Anthropic</option>
-                  <option value="openai-compatible">OpenAI-Compatible</option>
-                  <option value="ollama">Local Ollama</option>
-                </select>
-
-                {store.modelConfig.provider === "gemini" ? (
-                  <select
-                    aria-label="Gemini Model"
-                    value={store.modelConfig.model}
-                    onChange={(e) => store.setModelConfig({ model: e.target.value })}
-                    className="wm-input"
-                  >
-                    <option value="auto">
-                      Auto (Hydrogen → Helium → 3.8 Flash → 3.5 Flash Lite)
-                    </option>
-                    <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Best UI + Fast)</option>
-                    <option value="gemini-helium">Gemini Helium (Deep Redesign)</option>
-                    <option value="gemini-3.8-flash">Gemini 3.8 Flash (Smart + Fast)</option>
-                    <option value="gemini-3.5-flash-lite">
-                      Gemini 3.5 Flash Lite (High Quota 500/day)
-                    </option>
-                    <option value="gemini-3.1-flash-lite">
-                      Gemini 3.1 Flash Lite (High Quota 500/day)
-                    </option>
-                    <option value="gemini-3-flash-preview">Gemini 3 Flash</option>
-                  </select>
-                ) : (
-                  <input
-                    aria-label="AI Model"
-                    value={store.modelConfig.model}
-                    onChange={(e) => store.setModelConfig({ model: e.target.value })}
-                    placeholder="Model ID"
-                    className="wm-input"
-                  />
-                )}
-              </Card>
+              <AiSettings />
 
               <Card title="Privacy" Icon={ShieldCheck} tone="green">
                 <label className="flex cursor-pointer items-center justify-between gap-3">
@@ -2183,133 +2138,53 @@ export function App(): React.JSX.Element {
                 <label className="flex cursor-pointer items-center justify-between gap-3">
                   <span className="text-xs leading-snug">
                     Send screenshot to AI
-                    <span className="wm-muted block">Gives better design results</span>
+                    <span className="wm-muted block">Shows the AI everything visible in the tab, unmasked</span>
                   </span>
                   <input
                     type="checkbox"
                     className="wm-switch"
                     checked={store.privacy.allowScreenshotSharing}
-                    onChange={(e) => void toggleScreenshotSharing(e.target.checked)}
+                    onChange={(e) => store.updatePrivacy({ allowScreenshotSharing: e.target.checked })}
                   />
                 </label>
-              </Card>
-
-              <Card title="AI gateway" Icon={PlugZap} tone="blue">
-                <label className="block space-y-1">
-                  <span className="wm-label">URL</span>
-                  <input
-                    value={store.aiGatewayUrl}
-                    onChange={(e) => {
-                      store.setAiGatewayUrl(e.target.value);
-                      setGatewayStatus({ state: "idle", message: "" });
-                    }}
-                    placeholder="https://your-api.vercel.app or http://127.0.0.1:8787"
-                    className="wm-input"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="wm-label">Access token (optional)</span>
-                  <input
-                    type="password"
-                    value={store.aiGatewayToken}
-                    onChange={(e) => store.setAiGatewayToken(e.target.value)}
-                    placeholder="BRIGHTANTS_API_TOKEN"
-                    className="wm-input"
-                  />
-                </label>
-                <div className="space-y-2">
-                  <WmButton
-                    size="xs"
-                    variant="secondary"
-                    disabled={gatewayStatus.state === "checking"}
-                    onClick={async () => {
-                      const checked = validateGatewayUrl(store.aiGatewayUrl);
-                      if (!checked.valid || !checked.normalized) {
-                        setGatewayStatus({
-                          state: "error",
-                          message: checked.error ?? "Invalid Gateway URL",
-                        });
-                        return;
-                      }
-                      store.setAiGatewayUrl(checked.normalized);
-                      setGatewayStatus({ state: "checking", message: "Checking gateway..." });
-                      try {
-                        const hRes = await fetch(`${checked.normalized}/health`);
-                        if (!hRes.ok) {
-                          setGatewayStatus({
-                            state: "error",
-                            message: `Gateway returned HTTP ${hRes.status}`,
-                          });
-                          return;
-                        }
-                        const hJson = (await hRes.json()) as {
-                          runtime?: string;
-                          databaseMode?: string;
-                          authRequired?: boolean;
-                        };
-                        const headers: Record<string, string> = {};
-                        if (store.aiGatewayToken.trim()) {
-                          headers["Authorization"] = `Bearer ${store.aiGatewayToken.trim()}`;
-                        }
-                        const pRes = await fetch(`${checked.normalized}/api/providers`, {
-                          headers,
-                        });
-                        if (pRes.status === 401) {
-                          setGatewayStatus({
-                            state: "error",
-                            message:
-                              "Gateway reachable, but Bearer token is required or invalid (HTTP 401).",
-                          });
-                          return;
-                        }
-                        const pJson = pRes.ok
-                          ? ((await pRes.json()) as {
-                              providers?: Array<{ provider: string; configured: boolean }>;
-                            })
-                          : null;
-                        const ready =
-                          pJson?.providers?.filter((p) => p.configured).map((p) => p.provider) ??
-                          [];
-                        setGatewayStatus({
-                          state: "ok",
-                          message: `Connected (${hJson.runtime ?? "api"}, DB: ${hJson.databaseMode ?? "unknown"})${ready.length ? ` · Providers: ${ready.join(", ")}` : ""}`,
-                        });
-                      } catch {
-                        setGatewayStatus({
-                          state: "error",
-                          message: `Cannot connect to ${checked.normalized}. Verify deployment URL and CORS.`,
-                        });
-                      }
-                    }}
-                  >
-                    Test Connection
+                {agreedTo.length > 0 ? (
+                  <div className="space-y-1.5 text-xs leading-snug">
+                    <p>You agreed to send data to: {agreedTo.map(consentName).join(", ")}</p>
+                    <WmButton size="xs" variant="danger" onClick={() => store.revokeConsents()}>
+                      Take back permission
+                    </WmButton>
+                  </div>
+                ) : (
+                  <p className="wm-muted">Nothing is sent to any AI until you agree to it.</p>
+                )}
+                <div className="flex flex-wrap gap-1.5">
+                  <WmButton size="xs" onClick={() => (sentPreview ? setSentPreview("") : void previewSentData())}>
+                    <Eye className="h-3.5 w-3.5" /> {sentPreview ? "Hide" : "See what AI would get"}
                   </WmButton>
-                  {gatewayStatus.message && (
-                    <span
-                      className={`min-w-0 text-[11px] leading-snug ${
-                        gatewayStatus.state === "ok"
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : gatewayStatus.state === "error"
-                            ? "text-red-600 dark:text-red-400"
-                            : "text-zinc-500 dark:text-zinc-400"
-                      }`}
-                    >
-                      {gatewayStatus.message}
-                    </span>
-                  )}
+                  <WmButton size="xs" onClick={() => openSitePage("privacy")}>
+                    Privacy policy
+                  </WmButton>
                 </div>
+                {sentPreview && (
+                  <pre className="max-h-64 select-text overflow-auto rounded-xl bg-[#0f1627] p-3 font-mono text-[11px] text-zinc-200">
+                    {sentPreview}
+                  </pre>
+                )}
               </Card>
 
-              <Card title="Developer" Icon={GitBranch} tone="slate" defaultOpen={false}>
-                <label className="block space-y-1">
-                  <span className="wm-label">Local bridge URL</span>
-                  <input
-                    value={store.bridgeUrl}
-                    onChange={(e) => store.setBridgeConfig(e.target.value, store.bridgeToken)}
-                    placeholder="http://127.0.0.1:4319"
-                    className="wm-input"
-                  />
-                </label>
+              <Card title="Help" Icon={CircleQuestionMark} tone="slate" defaultOpen={false}>
+                <div className="flex flex-wrap gap-1.5">
+                  <WmButton size="xs" onClick={() => openSitePage("docs")}>
+                    How to use
+                  </WmButton>
+                  <WmButton size="xs" onClick={() => openSitePage("support")}>
+                    Support
+                  </WmButton>
+                </div>
+                <p className="wm-muted flex items-center gap-2">
+                  <img src="/site/brightants.png" alt="" className="h-7 w-7 shrink-0" />
+                  Tweako AI is designed and built by BrightAnts.
+                </p>
                 <WmButton size="xs" onClick={refreshDiagnostics}>
                   <Stethoscope className="h-3.5 w-3.5" /> Refresh diagnostics
                 </WmButton>
@@ -2323,6 +2198,10 @@ export function App(): React.JSX.Element {
           )}
         </main>
       </div>
+
+      <footer className="flex shrink-0 items-center justify-center gap-1.5 pb-2.5 text-[11px] leading-none text-zinc-600 dark:text-zinc-300">
+        <img src="/site/brightants.png" alt="" className="h-3.5 w-3.5" /> {t(locale, "app.maker")}
+      </footer>
     </div>
   );
 }

@@ -2,6 +2,36 @@
 
 All notable changes to BrightAnts AI are documented in this file.
 
+## [0.5.3] - 2026-12-23
+
+- Sharper extension icon, redrawn from the clear original
+
+## [0.5.2] - 2026-12-23
+
+- More room in the panel's header; Powered by BrightAnts now has its own line at the bottom of every tab
+
+## [0.5.1] - 2026-12-23
+
+- New Tweako AI logo and icon, and the panel now shows that it is powered by BrightAnts
+
+## [0.5.0] - 2026-12-23
+
+- New name: Tweako AI, made by BrightAnts
+- AI now uses your own key: connect OpenRouter, Anthropic, Google Gemini, OpenAI, DeepSeek, Groq or Mistral in Settings, and pick from the models your account really offers; no server of ours in between
+- Asks before anything on a page is sent to an AI, shows exactly what would be sent, and can take the permission back
+- The extension can only see a page after you click its icon there; it no longer asks for access to all websites
+- Keys are forgotten when Chrome closes unless you choose to keep them
+- Fixed: titles and icon names could inject markup, page addresses were sent to AI with their query, AI could add outside addresses, and an old toolbar stayed after an update
+
+## [0.4.2] - 2026-12-23
+
+- Claude works again: the gateway no longer sends a setting that current Claude models reject, and the default is Claude Sonnet 5.6
+
+## [0.4.1] - 2026-12-23
+
+- Fixed AI requests timing out when a Gemini model is busy: the next model now starts beside a slow one after 12 seconds and the first good answer is used
+- Gemini uses light thinking so edits arrive faster
+
 ## [0.4.0] - 2026-12-22
 
 - New change report: before and after pictures with a list of what is different now, ready to save as a PDF

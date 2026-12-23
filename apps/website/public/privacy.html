@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tweako AI privacy policy</title>
+    <meta name="description" content="What Tweako AI reads, what it stores, what it sends and to whom." />
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <picture>
+        <source srcset="tweako-dark.png" media="(prefers-color-scheme: dark)" />
+        <img src="tweako.png" alt="Tweako AI" width="127" height="30" />
+      </picture>
+        <a href="index.html">Home</a>
+        <a href="docs.html">How to use</a>
+        <a href="privacy.html" aria-current="page">Privacy</a>
+        <a href="support.html">Support</a>
+    </header>
+    <main>
+      <h1>Privacy policy</h1>
+      <p class="lead">Effective December 23, 2026. This covers the Tweako AI Chrome extension and this website. "We" means BrightAnts, the company that makes it.</p>
+      <p class="note">
+        In short: editing happens in your browser. We run no server for the extension and receive none of your data. Page
+        content leaves your browser only when you use AI, after you agree, and goes straight to the AI provider you chose.
+      </p>
+
+      <h2>What the extension reads</h2>
+      <p>
+        Only on a tab where you clicked its icon, it reads the page (HTML, text, styles, images, address and title) to show
+        and change it. This happens inside your browser.
+      </p>
+
+      <h2>What is sent, and to whom</h2>
+      <p>Nothing is sent to an AI provider until you connect one with your own key and agree in the extension. Then each AI request sends:</p>
+      <ul>
+        <li>your instruction and your last few chat messages;</li>
+        <li>the part of the page you chose: its HTML, visible text, styles, layout, fonts and colors, the page address without its query, and the labels of your recent edits;</li>
+        <li>a screenshot of the visible part of the tab, only if you turned that on. Screenshots are not masked;</li>
+        <li>your API key, to that provider only, to identify your account.</li>
+      </ul>
+      <p>
+        What is typed into form fields, passwords, hidden form values, cookies, browser storage and browsing history are not
+        sent. Email addresses, phone numbers, card numbers and common kinds of keys in the page text are masked when
+        recognised. Masking can miss things, so do not use AI on pages with private information.
+      </p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Receiver</th><th>When</th><th>Their policy</th></tr></thead>
+          <tbody>
+            <tr><td>OpenRouter, and the company that runs the model you pick there</td><td>You connect OpenRouter</td><td><a href="https://openrouter.ai/privacy">openrouter.ai/privacy</a></td></tr>
+            <tr><td>Anthropic</td><td>You connect Anthropic</td><td><a href="https://www.anthropic.com/legal/privacy">anthropic.com/legal/privacy</a></td></tr>
+            <tr><td>Google (Gemini API)</td><td>You connect Gemini, or create an image with it (only your description is sent then)</td><td><a href="https://ai.google.dev/gemini-api/terms">Gemini API terms</a></td></tr>
+            <tr><td>OpenAI</td><td>You connect OpenAI</td><td><a href="https://openai.com/policies/privacy-policy/">openai.com/policies</a></td></tr>
+            <tr><td>DeepSeek</td><td>You connect DeepSeek</td><td><a href="https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html">DeepSeek policy</a></td></tr>
+            <tr><td>Groq</td><td>You connect Groq</td><td><a href="https://groq.com/privacy-policy">groq.com/privacy-policy</a></td></tr>
+            <tr><td>Mistral AI</td><td>You connect Mistral</td><td><a href="https://legal.mistral.ai/terms/privacy-policy">Mistral policy</a></td></tr>
+            <tr><td>Google (speech service of Chrome)</td><td>You use voice typing, after you agree. Your recording is sent</td><td><a href="https://policies.google.com/privacy">policies.google.com/privacy</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Each receiver handles the data under its own terms. Some may keep it, use it to improve their models, or process it in
+        another country, and this can differ between free and paid accounts. Read their policy before you connect. If you paste
+        an image address, your browser loads that image from its website.
+      </p>
+
+      <h2>What is stored on your computer</h2>
+      <ul>
+        <li><b>API keys:</b> in Chrome's memory until Chrome closes. If you turn on "Remember on this computer", in Chrome's local extension storage, which is <b>not encrypted</b>: anyone who can use your Chrome profile or read its files could read the key. Web pages cannot. Keys are never put in Chrome Sync.</li>
+        <li><b>Settings:</b> theme, language, chosen models, privacy choices and what you agreed to.</li>
+        <li><b>Your work:</b> projects, revisions and comments you save, including the page address and the edits.</li>
+        <li><b>For a short time:</b> the model list, and the pictures of a before/after report, until Chrome closes.</li>
+        <li>If you dock the panel inside a page, its position is kept in that website's own session storage until you close the tab.</li>
+      </ul>
+
+      <h2>What we do not do</h2>
+      <p>We do not collect, sell or share your data, show ads, or use analytics or tracking in the extension or on this website. The company hosting this website may keep ordinary server logs.</p>
+
+      <h2>Chrome Web Store Limited Use</h2>
+      <p>
+        The use of information received from Google APIs will adhere to the
+        <a href="https://developer.chrome.com/docs/webstore/program-policies/">Chrome Web Store User Data Policy</a>, including
+        the Limited Use requirements. Page content is used only to edit the page as you asked. It is not used for advertising
+        or credit decisions, and no person on our side can read it.
+      </p>
+
+      <h2>Your choices</h2>
+      <ul>
+        <li>Say no: everything except AI keeps working.</li>
+        <li>Take your agreement back in Settings &gt; Privacy, or turn on local-only mode.</li>
+        <li>See exactly what AI would get with "See what AI would get" in the same place.</li>
+        <li>Delete a key with "Disconnect and delete key". Removing the extension deletes everything it stored.</li>
+        <li>To delete data a provider already received, ask that provider.</li>
+      </ul>
+
+      <h2>Changes and contact</h2>
+      <p>
+        If what is sent or who receives it changes, the extension asks for your agreement again and the date above changes. For
+        questions, use the Support tab or the publisher's contact details on the extension's Chrome Web Store page.
+      </p>
+    </main>
+    <footer>
+      <img src="brightants.png" alt="BrightAnts" width="40" height="40" />
+      <p><b>Powered by BrightAnts</b>, the company that designs and builds Tweako AI. It is not made or endorsed by Google or by any AI provider named here.</p>
+    </footer>
+  </body>
+</html>

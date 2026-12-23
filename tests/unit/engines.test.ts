@@ -51,8 +51,8 @@ describe("Core Engine Unit Tests", () => {
     expect(isValidCssUnitValue("clamp(1rem, 2vw, 3rem)")).toBe(true);
     expect(isValidCssUnitValue("var(--brand-primary)")).toBe(true);
     expect(isValidCssUnitValue("100dvh")).toBe(true);
-    expect(t("en", "app.name")).toBe("BrightAnts AI");
-    expect(t("bn", "app.name")).toBe("ব্রাইটঅ্যান্টস এআই");
+    expect(t("en", "app.name")).toBe("Tweako AI");
+    expect(t("bn", "app.name")).toBe("টুইকো এআই");
   });
 
   it("selector-engine: fingerprints elements and resolves across DOM changes with confidence scoring", () => {

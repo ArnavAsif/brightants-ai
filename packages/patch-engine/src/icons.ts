@@ -32,10 +32,12 @@ export function buildSafeIconSvg(
   iconName: string,
   options: { size?: number; color?: string; strokeWidth?: number; ariaHidden?: boolean } = {},
 ): string {
-  const key = iconName.toLowerCase().trim();
-  const paths = BUNDLED_ICONS[key] ?? BUNDLED_ICONS["arrow-right"]!;
+  const wanted = iconName.toLowerCase().trim();
+  // Name and color end up inside markup, so only values that cannot leave their attribute are used
+  const key = Object.hasOwn(BUNDLED_ICONS, wanted) ? wanted : "arrow-right";
+  const paths = BUNDLED_ICONS[key]!;
   const size = Math.max(8, Math.min(128, Math.round(options.size ?? 16)));
-  const stroke = options.color ?? "currentColor";
+  const stroke = /^[\w\s#(),.%/-]{1,80}$/.test(options.color ?? "") ? options.color : "currentColor";
   const strokeWidth = options.strokeWidth ?? 2;
   const aria = options.ariaHidden !== false ? 'aria-hidden="true"' : `role="img" aria-label="${key}"`;
 

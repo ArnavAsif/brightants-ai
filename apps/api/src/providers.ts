@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type {
   AIModelConfig,
   AIRequestPayload,
@@ -59,6 +60,9 @@ export const DEFAULT_GEMINI_FALLBACK_CHAIN: readonly string[] = [
   "gemini-3.1-flash-lite",
   "gemini-3-flash-preview",
 ];
+
+/** A model still silent after this long keeps running, but the next one starts beside it. */
+const GEMINI_HEDGE_MS = 12_000;
 
 const SAFE_MODEL_ID_RE = /^[a-zA-Z0-9._:/-]{1,100}$/;
 
@@ -231,6 +235,7 @@ export async function invokeAIProvider(options: {
   conversationHistory?: Array<{ role: "user" | "assistant"; content: string }>;
   attachments?: AIRequestPayload["attachments"];
   signal?: AbortSignal;
+  geminiHedgeMs?: number;
 }): Promise<{ rawText: string; resolvedModel?: string }> {
   const { modelConfig, prompt, contextJson, conversationHistory, signal } = options;
   const modelId = assertValidModelId(modelConfig.model);
@@ -316,8 +321,10 @@ export async function invokeAIProvider(options: {
         },
         body: JSON.stringify({
           model: modelId,
-          max_tokens: modelConfig.maxTokens,
-          temperature: modelConfig.temperature,
+          // Thinking counts against max_tokens. No temperature: current Claude models reject it.
+          max_tokens: Math.max(modelConfig.maxTokens, 16_000),
+          // Claude 3.x, Haiku 4.5 and Sonnet 4.5 reject effort
+          ...(/claude-3|(haiku|sonnet)-4-5/.test(modelId) ? {} : { output_config: { effort: "low" } }),
           system: systemPrompt,
           messages: [
             {
@@ -337,8 +344,18 @@ export async function invokeAIProvider(options: {
         console.error(`[brightants-api] anthropic error HTTP ${res.status}`);
         throw new Error(summarizeProviderError("Anthropic", res.status));
       }
-      const json = (await res.json()) as { content?: Array<{ text?: string }> };
-      return { rawText: json.content?.[0]?.text ?? "" };
+      const json = (await res.json()) as {
+        stop_reason?: string;
+        content?: Array<{ type: string; text?: string }>;
+      };
+      if (json.stop_reason === "refusal") throw new Error("Claude declined this request.");
+      if (json.stop_reason === "max_tokens") {
+        throw new Error("Claude's answer was cut off. Try a smaller section or a simpler request.");
+      }
+      // A thinking block can come before the answer
+      return {
+        rawText: (json.content ?? []).map((b) => (b.type === "text" ? b.text ?? "" : "")).join(""),
+      };
     }
 
     case "gemini": {
@@ -346,12 +363,14 @@ export async function invokeAIProvider(options: {
       if (!apiKey) throw new Error("GEMINI_API_KEY is not configured on the backend gateway.");
       // Thinking models count internal reasoning against maxOutputTokens; ensure generous headroom
       const geminiMaxTokens = Math.min(32_768, Math.max(modelConfig.maxTokens, 16_384));
+      const stopOthers = new AbortController();
+      const geminiSignal = signal ? AbortSignal.any([signal, stopOthers.signal]) : stopOthers.signal;
       const callGemini = async (targetModel: string) =>
         fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent`,
           {
             method: "POST",
-            signal,
+            signal: geminiSignal,
             headers: {
               "Content-Type": "application/json",
               // Pass API key via header rather than query string to avoid URL log leaks
@@ -372,6 +391,8 @@ export async function invokeAIProvider(options: {
                 temperature: modelConfig.temperature,
                 maxOutputTokens: geminiMaxTokens,
                 responseMimeType: "application/json",
+                // Gemini 2.x rejects thinkingLevel
+                ...(targetModel.startsWith("gemini-2") ? {} : { thinkingConfig: { thinkingLevel: "low" } }),
               },
             }),
           },
@@ -381,10 +402,8 @@ export async function invokeAIProvider(options: {
       let lastStatus = 500;
       let lastErrorMessage: string | null = null;
 
-      for (const candidate of candidates) {
-        if (signal?.aborted) {
-          throw signal.reason instanceof Error ? signal.reason : new Error("Request aborted");
-        }
+      /** Resolves to null when the next model should be tried. */
+      const tryCandidate = async (candidate: string) => {
         const res = await callGemini(candidate);
         if (!res.ok) {
           lastStatus = res.status;
@@ -393,7 +412,7 @@ export async function invokeAIProvider(options: {
             console.warn(
               `[brightants-api] gemini model "${candidate}" returned HTTP ${res.status}; trying next fallback`,
             );
-            continue;
+            return null;
           }
           console.error(`[brightants-api] gemini error HTTP ${res.status}`);
           throw new Error(summarizeProviderError("Gemini", res.status));
@@ -435,6 +454,33 @@ export async function invokeAIProvider(options: {
 
         lastErrorMessage = `Gemini (${candidate}) returned an incomplete response (${firstCandidate?.finishReason ?? "empty"}).`;
         console.warn(`[brightants-api] ${lastErrorMessage} Trying next fallback.`);
+        return null;
+      };
+
+      const running: Array<ReturnType<typeof tryCandidate>> = [];
+      const never = new Promise<never>(() => {});
+      try {
+        for (const [i, candidate] of candidates.entries()) {
+          if (signal?.aborted) {
+            throw signal.reason instanceof Error ? signal.reason : new Error("Request aborted");
+          }
+          const current = tryCandidate(candidate);
+          running.push(current);
+          const moveOn =
+            i === candidates.length - 1
+              ? Promise.all(running).then((all) => all.find(Boolean) ?? null)
+              : Promise.race([
+                  current,
+                  delay(options.geminiHedgeMs ?? GEMINI_HEDGE_MS, null, { ref: false }),
+                ]);
+          const answer = await Promise.race([
+            ...running.map((run) => run.then((result) => result ?? never)),
+            moveOn,
+          ]);
+          if (answer) return answer;
+        }
+      } finally {
+        stopOthers.abort();
       }
 
       if (lastErrorMessage) {

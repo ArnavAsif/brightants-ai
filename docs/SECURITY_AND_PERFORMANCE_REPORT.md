@@ -1,4 +1,4 @@
-# BrightAnts AI — Security & Performance Validation Report
+# Tweako AI — Security & Performance Validation Report
 
 Generated from verified automated test runs on `2026-12-21`.
 

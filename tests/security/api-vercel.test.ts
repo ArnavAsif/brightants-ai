@@ -275,6 +275,95 @@ describe("Vercel Serverless API Security & Readiness Suite", () => {
     }
   });
 
+  it("starts the next Gemini model beside a silent one, keeps the first answer, and stops when the request is aborted", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-gemini-key-placeholder");
+    const calledModels: string[] = [];
+    const abortedModels: string[] = [];
+    let answersAfterMs: Record<string, number> = { "gemini-helium": 0 };
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const model = String(input).match(/\/models\/([^:]+):/)![1]!;
+      calledModels.push(model);
+      return new Promise((resolve, reject) => {
+        init!.signal!.addEventListener("abort", () => {
+          abortedModels.push(model);
+          reject(init!.signal!.reason);
+        });
+        if (model in answersAfterMs) {
+          const body = { candidates: [{ content: { parts: [{ text: '{"operations":[]}' }] } }] };
+          setTimeout(() => resolve(Response.json(body)), answersAfterMs[model]);
+        }
+      });
+    });
+    const request = {
+      modelConfig: {
+        provider: "gemini" as const,
+        model: "auto",
+        maxTokens: 1024,
+        temperature: 0.2,
+        taskTier: "small" as const,
+      },
+      prompt: "Make the card stand out",
+      contextJson: "{}",
+    };
+
+    try {
+      const result = await invokeAIProvider({ ...request, geminiHedgeMs: 20 });
+      expect(result.resolvedModel).toBe("gemini-helium");
+      expect(calledModels).toEqual(["gemini-4-hydrogen", "gemini-helium"]);
+      expect(abortedModels).toContain("gemini-4-hydrogen");
+
+      // A slow first model still wins when it answers before its fallbacks
+      answersAfterMs = { "gemini-4-hydrogen": 60 };
+      const slow = await invokeAIProvider({ ...request, geminiHedgeMs: 20 });
+      expect(slow.resolvedModel).toBe("gemini-4-hydrogen");
+
+      calledModels.length = 0;
+      const controller = new AbortController();
+      const pending = invokeAIProvider({ ...request, signal: controller.signal });
+      controller.abort(new Error("Client cancelled request"));
+      await expect(pending).rejects.toThrow("Client cancelled request");
+      expect(calledModels).toEqual(["gemini-4-hydrogen"]);
+    } finally {
+      fetchSpy.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("sends Claude only settings current models accept and reads the answer after a thinking block", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+    let stopReason = "end_turn";
+    const bodies: Array<Record<string, unknown>> = [];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
+      bodies.push(JSON.parse(String(init!.body)));
+      return Response.json({
+        stop_reason: stopReason,
+        content: [
+          { type: "thinking", thinking: "" },
+          { type: "text", text: '{"operations":[]}' },
+        ],
+      });
+    });
+    const ask = (model: string) =>
+      invokeAIProvider({
+        modelConfig: { provider: "anthropic", model, maxTokens: 1024, temperature: 0.2, taskTier: "small" },
+        prompt: "Make the card stand out",
+        contextJson: "{}",
+      });
+
+    try {
+      expect((await ask("claude-sonnet-5-6")).rawText).toBe('{"operations":[]}');
+      expect(bodies[0]).not.toHaveProperty("temperature");
+      expect(bodies[0]).toMatchObject({ max_tokens: 16_000, output_config: { effort: "low" } });
+      await ask("claude-haiku-4-5");
+      expect(bodies[1]).not.toHaveProperty("output_config");
+      stopReason = "max_tokens";
+      await expect(ask("claude-sonnet-5-6")).rejects.toThrow("cut off");
+    } finally {
+      fetchSpy.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("generates images behind auth, falls back to the next model, and explains the free-plan limit", async () => {
     vi.stubEnv("GEMINI_API_KEY", "test-key");
     vi.stubEnv("GEMINI_IMAGE_MODEL", "");

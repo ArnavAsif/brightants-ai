@@ -1,6 +1,8 @@
-# BrightAnts AI Backend — Production Vercel Deployment Guide
+# Tweako AI Backend — Production Vercel Deployment Guide
 
-This guide deploys `apps/api` (the Hono AI Gateway) to **Vercel** as a serverless backend so the BrightAnts AI Chrome Extension can use Gemini, OpenAI, and Anthropic cloud AI features **without running any server on your local computer**.
+> **Not needed for the extension.** Since 0.5.0 it talks straight to the AI provider with the user's own key and has no gateway setting. If your gateway is still online with a provider key in it, turn it off, or at least set `BRIGHTANTS_API_TOKEN`, because its AI cost is yours.
+
+This guide deploys `apps/api` (the Hono AI Gateway) to **Vercel** for the dashboard or your own tools.
 
 - **Offline visual editing & deterministic local AI commands** continue working 100% inside Chrome with zero network calls.
 - **Local Development Bridge (`apps/local-bridge`) & MCP Server (`apps/mcp-server`)** remain completely independent on `127.0.0.1`.
@@ -15,7 +17,7 @@ This guide deploys `apps/api` (the Hono AI Gateway) to **Vercel** as a serverles
 3. Find your Chrome Extension ID:
    - Open `chrome://extensions`
    - Enable **Developer mode**
-   - Copy the 32-character **ID** shown under **BrightAnts AI — Universal Live Website Editor** (e.g. `abcdefghijklmnopqrstuvwxyzabcdef`).
+   - Copy the 32-character **ID** shown under **Tweako AI** (e.g. `abcdefghijklmnopqrstuvwxyzabcdef`).
 
 ---
 
@@ -64,7 +66,7 @@ Expected response (`HTTP 200`):
 {
   "ok": true,
   "service": "brightants-ai-api",
-  "version": "0.4.0",
+  "version": "0.5.3",
   "runtime": "vercel-serverless",
   "databaseMode": "disabled",
   "cloudSyncEnabled": false,
@@ -112,7 +114,7 @@ Configure these in **Vercel -> Project -> Settings -> Environment Variables** (P
 | `ALLOWED_EXTENSION_IDS` | `<your-32-char-id>` | Comma-separated Chrome Extension IDs allowed by CORS (e.g. `abcdefghijklmnopabcdefghijklmnop`) |
 | `ALLOWED_ORIGINS` | Optional | Comma-separated exact HTTPS origins if you also deploy `apps/dashboard` (e.g. `https://dashboard.brightants.ai`) |
 | `RATE_LIMIT_PER_MINUTE` | `60` | Per-IP/token requests per 60-second window |
-| `AI_TIMEOUT_MS` | `45000` | Upstream AI timeout in ms (capped at `55000` within Vercel's `60s` `maxDuration`) |
+| `AI_TIMEOUT_MS` | `55000` | Upstream AI timeout in ms (capped at `55000` within Vercel's `60s` `maxDuration`) |
 
 ### Optional: Distributed Rate Limiting Across Serverless Isolates
 
@@ -135,14 +137,7 @@ Leave these unset (or set `CLOUD_SYNC_ENABLED=false`) to run **without any datab
 
 ---
 
-## 5. Connect the Chrome Extension to Your Vercel URL
+## 5. The Chrome extension
 
-1. Reload the **BrightAnts AI** extension in `chrome://extensions`.
-2. Open the **BrightAnts AI** Side Panel on any website and click the **Diag** tab.
-3. Under **Privacy & AI Gateway**:
-   - Set **AI Gateway URL** to your deployed Vercel HTTPS URL (e.g. `https://brightants-ai-api.vercel.app`).
-   - If you configured `BRIGHTANTS_API_TOKEN` on Vercel, paste that token into **Gateway Auth Token**.
-   - Click **Test Connection** — you should see `Connected (vercel-serverless, DB: ...) · Providers: gemini`.
-4. Both the Gateway URL and optional Bearer Token are saved in `chrome.storage.local` and **persist across Chrome restarts** (never bundled into extension source code).
+Versions up to 0.4.2 could use this gateway. Later versions cannot.
 
-> **Optional Build-Time Default URL:** If you build a private extension bundle and want your Vercel URL pre-filled as the default for new installs, set `VITE_DEFAULT_AI_GATEWAY_URL=https://your-api.vercel.app` before running `pnpm build`. Never put `BRIGHTANTS_API_TOKEN` or AI provider keys in any `VITE_*` variable.

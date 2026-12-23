@@ -18,7 +18,7 @@ if (isMain) {
   const { app, pairingSecret } = createLocalBridgeApp({ initialAllowedRoots: allowed });
 
   serve({ fetch: app.fetch, port, hostname: host }, (info) => {
-    console.log(`BrightAnts Local Bridge listening on http://${info.address}:${info.port}`);
-    console.log(`Pairing secret (share only with authorized local BrightAnts AI Extension): ${pairingSecret}`);
+    console.log(`Tweako AI Local Bridge listening on http://${info.address}:${info.port}`);
+    console.log(`Pairing secret (share only with authorized local Tweako AI Extension): ${pairingSecret}`);
   });
 }

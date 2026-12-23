@@ -22,6 +22,45 @@ if (manifest.manifest_version !== 3) {
   process.exit(1);
 }
 
+// Everything below ends up on other people's computers and in front of the store's reviewers
+const FORBIDDEN = [
+  [
+    /sk-(?:or-|ant-|proj-)?[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{30,}|gsk_[A-Za-z0-9]{30,}/,
+    "something that looks like an API key",
+  ],
+  // Dexie has a check for a page on localhost, which is not an address the extension contacts
+  [/https?:\/\/(?:localhost|127\.0\.0\.1)/, "a local development address"],
+  [/\beval\(|new Function\b|(?<![\w.])Function\(|importScripts\(/, "a way to run text as code"],
+  [/<script[^>]+src=["']https?:/i, "a script from the internet"],
+];
+const problems = [];
+for (const entry of fs.readdirSync(distDir, { recursive: true, withFileTypes: true })) {
+  if (!entry.isFile()) continue;
+  const file = path.join(entry.parentPath, entry.name);
+  if (/^\.env|\.map$|\.tsx?$|\.log$/.test(entry.name))
+    problems.push(`${file} does not belong in the package`);
+  if (!/\.(js|json|html|css)$/.test(entry.name)) continue;
+  const text = fs.readFileSync(file, "utf8");
+  for (const [pattern, what] of FORBIDDEN) {
+    // The match itself is not printed: it could be a key
+    if (pattern.test(text)) problems.push(`${file} contains ${what}`);
+  }
+}
+const optional = manifest.optional_host_permissions ?? [];
+if (
+  manifest.host_permissions ||
+  manifest.content_scripts ||
+  optional.some((o) => /^(<all_urls>|\*|https?:\/\/\*)/.test(o))
+) {
+  problems.push("manifest.json asks for access to all websites");
+}
+if (manifest.version !== rootPkg.version)
+  problems.push(`the build is v${manifest.version}, not v${rootPkg.version}; run \`pnpm build\``);
+if (problems.length > 0) {
+  console.error(`Not packaged:\n- ${problems.join("\n- ")}`);
+  process.exit(1);
+}
+
 // Use official WXT zip packager for reproducible cross-platform MV3 release archives
 const pnpmBin = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 execFileSync(pnpmBin, ["--filter", "@webmorph/extension", "zip"], {
@@ -42,8 +81,8 @@ if (zipFiles.length === 0) {
 
 const releaseDir = path.resolve("release");
 fs.mkdirSync(releaseDir, { recursive: true });
-const outFile = path.join(releaseDir, `brightants-ai-chrome-mv3-v${rootPkg.version}.zip`);
+const outFile = path.join(releaseDir, `tweako-ai-v${rootPkg.version}-unlisted-beta.zip`);
 fs.copyFileSync(zipFiles[0], outFile);
 
 const stat = fs.statSync(outFile);
-console.log(`Packaged BrightAnts AI v${rootPkg.version} -> ${outFile} (${stat.size} bytes)`);
+console.log(`Packaged Tweako AI v${rootPkg.version} -> ${outFile} (${stat.size} bytes)`);

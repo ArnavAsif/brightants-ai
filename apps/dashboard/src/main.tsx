@@ -24,7 +24,7 @@ function DashboardApp(): React.JSX.Element {
   const [health, setHealth] = useState<HealthInfo | null>(null);
   const [newName, setNewName] = useState("");
   const [newUrl, setNewUrl] = useState("https://example.com");
-  const [statusMsg, setStatusMsg] = useState("Connect to the local BrightAnts AI API gateway.");
+  const [statusMsg, setStatusMsg] = useState("Connect to the local Tweako AI API gateway.");
 
   async function refresh() {
     try {
@@ -46,7 +46,7 @@ function DashboardApp(): React.JSX.Element {
         };
         setProviders(data.providers);
       }
-      setStatusMsg("Connected to BrightAnts AI API");
+      setStatusMsg("Connected to Tweako AI API");
     } catch {
       if (isSupabaseBrowserConfigured()) {
         try {
@@ -102,7 +102,7 @@ function DashboardApp(): React.JSX.Element {
     <div className="max-w-5xl mx-auto p-6 space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-4">
         <div>
-          <h1 className="text-xl font-bold">BrightAnts AI Dashboard</h1>
+          <h1 className="text-xl font-bold">Tweako AI Dashboard</h1>
           <p className="text-xs text-zinc-400">
             Manage client projects, revision approvals, and AI provider gateway status.
           </p>

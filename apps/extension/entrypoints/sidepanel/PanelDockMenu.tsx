@@ -55,6 +55,7 @@ export function PanelDockMenu({
     try {
       // Chrome only opens the side panel straight from a click, so this cannot go through the background script
       if (dock === "side") {
+        void chrome.sidePanel.setOptions({ enabled: true, path: "sidepanel.html" });
         const win = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
         await chrome.sidePanel.open({ windowId: win.id! });
       }

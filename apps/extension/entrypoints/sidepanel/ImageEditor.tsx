@@ -1,13 +1,15 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ImagePlus, Sparkles, Upload } from "lucide-react";
-import { requestAIImage } from "@webmorph/ai-engine";
-import type { AIImageRequest, ElementInspection } from "@webmorph/shared-schema";
+import { generateGeminiImage } from "@webmorph/ai-engine";
+import type { ElementInspection } from "@webmorph/shared-schema";
 import { WmButton } from "@webmorph/ui";
+import { requireKey } from "./ai-connection.js";
+import { useSidePanelStore } from "./store.js";
 
 const MAX_EDGE = 1600;
 const RATIOS = { "1:1": 1, "3:4": 3 / 4, "4:3": 4 / 3, "9:16": 9 / 16, "16:9": 16 / 9, "21:9": 21 / 9 } as const;
 
-function closestRatio(width: number, height: number): AIImageRequest["aspectRatio"] {
+function closestRatio(width: number, height: number): keyof typeof RATIOS {
   const target = Math.log((width || 16) / (height || 9));
   const distance = (ratio: number) => Math.abs(Math.log(ratio) - target);
   return (Object.keys(RATIOS) as Array<keyof typeof RATIOS>).reduce((best, key) =>
@@ -46,14 +48,11 @@ function currentImage(sel: ElementInspection, pageUrl: string): string | null {
 export interface ImageEditorProps {
   sel: ElementInspection;
   pageUrl: string;
-  pageTitle: string;
-  /** null while AI calls are switched off or the gateway URL is invalid. */
-  gateway: { url: string; token?: string } | null;
   onReplace: (src: string, label: string) => Promise<void>;
   onAltChange: (alt: string) => void;
 }
 
-export function ImageEditor({ sel, pageUrl, pageTitle, gateway, onReplace, onAltChange }: ImageEditorProps): React.JSX.Element {
+export function ImageEditor({ sel, pageUrl, onReplace, onAltChange }: ImageEditorProps): React.JSX.Element {
   const fileInput = useRef<HTMLInputElement>(null);
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState<"upload" | "generate" | null>(null);
@@ -61,14 +60,22 @@ export function ImageEditor({ sel, pageUrl, pageTitle, gateway, onReplace, onAlt
   const isImg = sel.tagName === "img";
   const current = currentImage(sel, pageUrl);
 
+  const store = useSidePanelStore();
+  const imageModels = store.catalogs.gemini?.models.filter((m) => m.kind === "image") ?? [];
+  const imageModel = imageModels.find((m) => m.id === store.ai.imageModel);
+  const aiOff = store.privacy.localOnlyMode || imageModels.length === 0;
+  useEffect(() => {
+    // Pictures use the Gemini key even while another provider writes the edits
+    store.loadCatalog("gemini").catch(() => {});
+  }, []);
+
   async function run(kind: "upload" | "generate", work: () => Promise<void>): Promise<void> {
     setBusy(kind);
     setError("");
     try {
       await work();
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      setError(/failed to fetch/i.test(message) ? "Cannot reach the AI gateway. Check its URL in Settings." : message);
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(null);
     }
@@ -87,19 +94,15 @@ export function ImageEditor({ sel, pageUrl, pageTitle, gateway, onReplace, onAlt
   };
 
   const generate = () => {
-    if (!gateway || !prompt.trim() || busy) return;
+    if (!imageModel || !prompt.trim() || busy) return;
     void run("generate", async () => {
-      const res = await requestAIImage({
-        gatewayUrl: gateway.url,
-        authToken: gateway.token,
-        request: {
-          prompt: prompt.trim(),
-          aspectRatio: closestRatio(sel.boundingBox.width, sel.boundingBox.height),
-          siteTitle: pageTitle.slice(0, 200) || undefined,
-        },
+      if (!(await store.ensureConsent("gemini"))) return;
+      const picture = await generateGeminiImage(await requireKey("gemini"), {
+        modelId: imageModel.id,
+        prompt: prompt.trim(),
+        aspectRatio: closestRatio(sel.boundingBox.width, sel.boundingBox.height),
       });
-      if (!res.dataUrl) throw new Error(res.error);
-      await onReplace(await toWebImage(res.dataUrl), "Generate image with AI");
+      await onReplace(await toWebImage(picture), "Generate image with AI");
     });
   };
 
@@ -155,20 +158,44 @@ export function ImageEditor({ sel, pageUrl, pageTitle, gateway, onReplace, onAlt
         />
       </div>
 
-      <div className="flex gap-1.5">
-        <input
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && generate()}
-          disabled={!gateway}
-          placeholder={gateway ? "Describe an image to generate" : "AI is off in Settings"}
-          aria-label="Describe an image to generate"
-          className="wm-input disabled:opacity-50"
-        />
-        <WmButton size="xs" variant="primary" className="shrink-0" disabled={!gateway || !prompt.trim() || busy !== null} onClick={generate}>
-          <Sparkles className="h-3.5 w-3.5" /> {busy === "generate" ? "Creating..." : "Create"}
-        </WmButton>
-      </div>
+      {aiOff ? (
+        <p className="wm-muted">
+          {store.privacy.localOnlyMode
+            ? "Creating images with AI is off in local-only mode."
+            : "To create images with AI, connect your own Google Gemini key in Settings."}
+        </p>
+      ) : (
+        <>
+          <select
+            aria-label="Image model"
+            value={imageModel?.id ?? ""}
+            onChange={(e) => store.updateAi({ imageModel: e.target.value })}
+            className="wm-input"
+          >
+            <option value="" disabled>
+              Pick a Gemini image model
+            </option>
+            {imageModels.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+          <div className="flex gap-1.5">
+            <input
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && generate()}
+              placeholder="Describe an image to generate"
+              aria-label="Describe an image to generate"
+              className="wm-input"
+            />
+            <WmButton size="xs" variant="primary" className="shrink-0" disabled={!imageModel || !prompt.trim() || busy !== null} onClick={generate}>
+              <Sparkles className="h-3.5 w-3.5" /> {busy === "generate" ? "Creating..." : "Create"}
+            </WmButton>
+          </div>
+        </>
+      )}
 
       {error && (
         <p role="alert" className="text-[11px] leading-relaxed text-red-600 dark:text-red-300">

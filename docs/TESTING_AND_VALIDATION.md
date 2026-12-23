@@ -1,4 +1,4 @@
-# BrightAnts AI — Testing, Verification & Troubleshooting
+# Tweako AI — Testing, Verification & Troubleshooting
 
 ## Automated Verification Commands
 

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How to use Tweako AI</title>
+    <meta name="description" content="How to start editing, connect your own AI key, and what the limits are." />
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <picture>
+        <source srcset="tweako-dark.png" media="(prefers-color-scheme: dark)" />
+        <img src="tweako.png" alt="Tweako AI" width="127" height="30" />
+      </picture>
+        <a href="index.html">Home</a>
+        <a href="docs.html" aria-current="page">How to use</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="support.html">Support</a>
+    </header>
+    <main>
+      <h1>How to use Tweako AI</h1>
+      <h2>Start editing</h2>
+      <ol>
+        <li>Open the website you want to edit.</li>
+        <li>Click the Tweako AI icon in the Chrome toolbar. This click is what lets the extension into that page; it cannot see other tabs.</li>
+        <li>Press <b>Start editing</b>, then click any element on the page.</li>
+        <li>Change it in the panel. Use undo, redo and the eye button to compare with the original.</li>
+      </ol>
+      <p>If you go to another website or another tab, click the icon again there.</p>
+      <h2>Turn on AI (optional)</h2>
+      <ol>
+        <li>Open <b>Settings</b> and choose a provider: OpenRouter, Anthropic, Google Gemini, OpenAI, DeepSeek, Groq or Mistral.</li>
+        <li>Press <b>Get a key</b>, create a key on the provider's own site, and paste it.</li>
+        <li>Press <b>Connect</b>. Chrome asks whether the extension may talk to that provider. Then the key is checked and the models are listed. This is free.</li>
+        <li>Pick a model. <b>Test model</b> sends one tiny request to find out whether your account may use it.</li>
+        <li>In the <b>AI</b> tab, describe the change. The first time, you are asked whether page content may be sent.</li>
+        <li>Look at the preview, then press Apply or Reject.</li>
+      </ol>
+      <h2>Free and paid models</h2>
+      <p>
+        Only OpenRouter puts prices in its model list, so only there can the extension mark models as free or paid. For the
+        others, look at the provider's price page. The extension never changes your model by itself and never sends a failed
+        request again on its own.
+      </p>
+      <h2>Good to know</h2>
+      <ul>
+        <li>Chrome does not let extensions into chrome:// pages, the Chrome Web Store and some other protected pages.</li>
+        <li>Device preview and the before/after report show Chrome's bar "started debugging this browser" while they run. It closes when they end; you can also press Cancel on it.</li>
+        <li>Creating images with AI works with a Google Gemini key only.</li>
+        <li>Some pages rebuild themselves and undo an edit. The extension then stops and tells you.</li>
+      </ul>
+    </main>
+    <footer>
+      <img src="brightants.png" alt="BrightAnts" width="40" height="40" />
+      <p><b>Powered by BrightAnts</b>, the company that designs and builds Tweako AI. It is not made or endorsed by Google or by any AI provider named here.</p>
+    </footer>
+  </body>
+</html>

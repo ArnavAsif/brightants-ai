@@ -1,23 +1,51 @@
 import { defineConfig } from "wxt";
 import tailwindcss from "@tailwindcss/vite";
+import { fileURLToPath } from "node:url";
+import { PROVIDER_IDS, PROVIDERS } from "@webmorph/ai-engine";
+
+const SITE_FILES = ["index.html", "privacy.html", "docs.html", "support.html", "style.css", "brightants.png", "tweako.png", "tweako-dark.png", "icon.svg"];
 
 export default defineConfig({
   modules: ["@wxt-dev/module-react"],
   vite: () => ({
-    plugins: [tailwindcss()],
+    plugins: [
+      tailwindcss(),
+      {
+        // zod can compile its checks with new Function and falls back to plain code when that throws. Chrome blocks it
+        // anyway; taking it out means the package holds no way at all to run text as code.
+        name: "no-code-from-text",
+        transform: (code: string, id: string) =>
+          /[\\/]zod[\\/]/.test(id) && code.includes("const F = Function;")
+            ? { code: code.replaceAll("const F = Function;", "const F = undefined;"), map: null }
+            : undefined,
+      },
+    ],
   }),
+  hooks: {
+    // The same pages as the public website, so the policy can be read before anything is agreed to
+    "build:publicAssets": (_wxt, files) => {
+      for (const file of SITE_FILES) {
+        files.push({
+          relativeDest: `site/${file}`,
+          absoluteSrc: fileURLToPath(new URL(`../website/public/${file}`, import.meta.url)),
+        });
+      }
+    },
+  },
   manifest: {
-    name: "BrightAnts AI — Universal Live Website Editor",
-    short_name: "BrightAnts AI",
+    name: "Tweako AI",
+    short_name: "Tweako AI",
     description:
-      "Edit any website. Visually. Intelligently. Instantly. Real-time visual & AI website editor with code export and local source sync.",
-    version: "0.4.0",
+      "AI-based UI experimentation by BrightAnts. Restyle any web page in your own browser, by hand or with your own AI key.",
+    version: "0.5.3",
     // "debugger" drives the device preview and takes the pictures of a change report; Chrome does not allow it to be optional
     permissions: ["activeTab", "sidePanel", "storage", "scripting", "debugger"],
-    // "<all_urls>" is what captureVisibleTab needs; requested only when the user turns on AI screenshots
-    optional_host_permissions: ["https://*/*", "http://*/*", "<all_urls>"],
+    // Asked for one by one, when the user connects that AI provider with their own key
+    optional_host_permissions: PROVIDER_IDS.map((id) => PROVIDERS[id].origin),
+    // First version with sidePanel.open(), AbortSignal.any() and access levels for storage
+    minimum_chrome_version: "116",
     action: {
-      default_title: "Open BrightAnts AI",
+      default_title: "Open Tweako AI",
     },
     side_panel: {
       default_path: "sidepanel.html",

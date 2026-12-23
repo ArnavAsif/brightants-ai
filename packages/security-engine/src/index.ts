@@ -86,7 +86,7 @@ const DANGEROUS_CSS_PATTERNS = [
   /<\/?script/i,
 ];
 
-const VALID_CSS_PROP_RE = /^(--[a-zA-Z0-9-_]+|[a-zA-Z][a-zA-Z0-9-]*)$/;
+const VALID_CSS_PROP_RE = /^(--[a-zA-Z0-9-_]+|(-webkit-)?[a-zA-Z][a-zA-Z0-9-]*)$/;
 
 export function validateCssDeclaration(
   property: string,
@@ -435,6 +435,36 @@ export function isPathWithinRoot(rootPath: string, candidatePath: string): {
   return { allowed: false, reason: `Path "${candidatePath}" escapes authorized project root` };
 }
 
+const URL_ATTRS = new Set(["href", "src", "action", "formaction", "poster", "background", "data", "ping", "cite", "xlink:href"]);
+
+/** Why this attribute may not be set on a page element, or null when it is fine. */
+function attributeProblem(rawName: string, value: string): string | null {
+  const name = rawName.toLowerCase();
+  if (!/^[a-z_][\w:.-]*$/.test(name)) return `Invalid attribute name "${rawName}"`;
+  if (name.startsWith("on") || name === "srcdoc") return `Event handler or srcdoc attribute "${rawName}" is forbidden`;
+  const urls = URL_ATTRS.has(name)
+    ? [value]
+    : name === "srcset"
+      ? value.split(/,\s+/).map((part) => part.trim().split(/\s+/)[0] ?? "")
+      : [];
+  for (const url of urls) {
+    const check = validateUrl(url, { allowDataImage: name === "src" || name === "srcset" || name === "poster" });
+    if (!check.valid) return check.reason ?? `Invalid URL in attribute ${rawName}`;
+  }
+  if (name === "style") {
+    for (const decl of value.split(";")) {
+      if (!decl.trim()) continue;
+      const colon = decl.indexOf(":");
+      const check = validateCssDeclaration(decl.slice(0, colon), decl.slice(colon + 1));
+      if (colon < 1 || !check.valid) return check.reason ?? `Invalid style attribute`;
+    }
+  }
+  return null;
+}
+
+/** These strings are written straight into a stylesheet, so they may not close the rule they start. */
+const SAFE_QUERY_RE = /^[\w\s().:,<>=/%-]{1,300}$/;
+
 export interface OperationSecurityResult {
   valid: boolean;
   errors: string[];
@@ -470,18 +500,15 @@ export function validateEditOperationSecurity(rawOp: unknown): OperationSecurity
         const res = validateCssDeclaration(k, v);
         if (!res.valid) errors.push(res.reason ?? `Invalid responsive style ${k}`);
       }
+      for (const query of [op.mediaQuery, op.containerQuery]) {
+        if (query !== undefined && !SAFE_QUERY_RE.test(query)) errors.push("Invalid media or container query");
+      }
       break;
     }
     case "setAttribute": {
       for (const [k, v] of Object.entries(op.attributes)) {
-        const lower = k.toLowerCase();
-        if (lower.startsWith("on") || lower === "srcdoc") {
-          errors.push(`Event handler or srcdoc attribute "${k}" is forbidden`);
-        }
-        if (lower === "href" || lower === "src" || lower === "action") {
-          const check = validateUrl(v, { allowDataImage: lower === "src" });
-          if (!check.valid) errors.push(check.reason ?? `Invalid URL in attribute ${k}`);
-        }
+        const problem = attributeProblem(k, v);
+        if (problem) errors.push(problem);
       }
       break;
     }
@@ -512,13 +539,8 @@ export function validateEditOperationSecurity(rawOp: unknown): OperationSecurity
         if (!res.valid) errors.push(res.reason ?? `Invalid style ${k}`);
       }
       for (const [k, v] of Object.entries(op.attributes)) {
-        if (k.toLowerCase().startsWith("on")) {
-          errors.push(`Inline event attribute "${k}" is forbidden`);
-        }
-        if (k.toLowerCase() === "href" || k.toLowerCase() === "src") {
-          const check = validateUrl(v, { allowDataImage: k.toLowerCase() === "src" });
-          if (!check.valid) errors.push(check.reason ?? `Unsafe URL in ${k}`);
-        }
+        const problem = attributeProblem(k, v);
+        if (problem) errors.push(problem);
       }
       break;
     }
@@ -602,4 +624,113 @@ export function validateAIEditPlanSecurity(rawPlan: unknown) {
     warnings,
     plan: errors.length === 0 ? { ...parsed.data, operations: safeOps } : undefined,
   };
+}
+
+// --- Extra limits for plans written by an AI model ---------------------------------------------
+
+/**
+ * What an AI may set. Everything else is dropped, because pages built with htmx, Alpine and the like
+ * run code or send requests from attributes such as `x-init` and `hx-get`.
+ */
+const AI_ATTRS = new Set([
+  ...ALLOWED_SVG_ATTRS,
+  ...["style", "title", "alt", "href", "src", "poster", "target", "rel", "loading", "decoding", "lang", "dir", "tabindex", "hidden", "open"],
+  ...["for", "placeholder", "required", "checked", "disabled", "rows", "cols", "colspan", "rowspan", "scope", "datetime"],
+]);
+/** Only for new elements: on an existing field these could reveal or change what the visitor typed. */
+const AI_NEW_ELEMENT_ATTRS = new Set(["type", "name", "value", "min", "max", "step", "autocomplete"]);
+const FREE_TEXT_ATTRS = /^(aria-.*|alt|title|placeholder|value|class|id|name)$/;
+
+const aiMaySet = (name: string, isNewElement: boolean): boolean =>
+  AI_ATTRS.has(name) || /^(aria|data-wm)-[\w-]+$/.test(name) || (isNewElement && AI_NEW_ELEMENT_ATTRS.has(name));
+
+/**
+ * Tightens a validated AI plan. A web page can hide instructions for the model, and one made-up
+ * address such as `https://evil.example/?d=<page text>` would be enough to leak data. So the model
+ * may only use web addresses that were already in `knownText` (the user's words and the page context).
+ */
+export function restrictAIPlan<P extends { operations: EditOperation[]; warnings: string[] }>(plan: P, knownText: string): P {
+  const known = knownText.replaceAll("&amp;", "&");
+  const warnings = new Set<string>();
+
+  const isKnown = (url: string): boolean => {
+    const literal = url.replace(/\/$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`${literal}(?![\\w-]|\\.\\w)`).test(known);
+  };
+  /** True when a value would load, or link to, an address nobody but the model came up with. */
+  const reachesOut = (value: string): boolean =>
+    // A backslash can spell "http" in a way this check would miss
+    value.includes("\\") || (value.replace(/data:image\/\w+;base64,[\w+/=]+/gi, "").match(/(?:[a-z][a-z0-9+.-]*:)?\/\/[^\s'")]+/gi) ?? []).some((url) => !isKnown(url));
+
+  const cleanStyles = (styles: Record<string, string>): Record<string, string> =>
+    Object.fromEntries(
+      Object.entries(styles).filter(([prop, value]) => {
+        if (!reachesOut(value)) return true;
+        warnings.add(`Skipped ${prop}: the AI used a web address you did not give it`);
+        return false;
+      }),
+    );
+
+  const cleanAttributes = (attributes: Record<string, string>, isNewElement: boolean): Record<string, string> => {
+    const kept: Record<string, string> = {};
+    for (const [name, value] of Object.entries(attributes)) {
+      const lower = name.toLowerCase();
+      if (!aiMaySet(lower, isNewElement)) {
+        warnings.add(`Skipped attribute ${name}: not allowed for AI edits`);
+      } else if (!FREE_TEXT_ATTRS.test(lower) && reachesOut(value)) {
+        warnings.add(`Skipped ${name}: the AI used a web address you did not give it`);
+        if (lower === "href") kept[name] = "#";
+      } else {
+        kept[name] = value;
+      }
+    }
+    return kept;
+  };
+
+  const cleanHtml = (html: string): string => {
+    const root = new DOMParser().parseFromString(`<div>${sanitizeHtml(html).html}</div>`, "text/html").body.firstElementChild!;
+    for (const el of Array.from(root.querySelectorAll("*"))) {
+      const before = Object.fromEntries(Array.from(el.attributes, (a) => [a.name, a.value]));
+      const after = cleanAttributes(before, true);
+      for (const name of Object.keys(before)) {
+        if (after[name] === undefined) el.removeAttribute(name);
+        else if (after[name] !== before[name]) el.setAttribute(name, after[name]);
+      }
+    }
+    return root.innerHTML;
+  };
+
+  const operations = plan.operations.flatMap((op): EditOperation[] => {
+    switch (op.type) {
+      case "setStyle":
+      case "addResponsiveRule": {
+        const properties = cleanStyles(op.properties);
+        return Object.keys(properties).length ? [{ ...op, properties }] : [];
+      }
+      case "setAttribute": {
+        const attributes = cleanAttributes(op.attributes, false);
+        return Object.keys(attributes).length ? [{ ...op, attributes }] : [];
+      }
+      case "setText":
+        return [op.richHtml ? { ...op, richHtml: cleanHtml(op.richHtml) } : op];
+      case "insertElement":
+        return [
+          {
+            ...op,
+            html: op.html && cleanHtml(op.html),
+            attributes: cleanAttributes(op.attributes, true),
+            styles: cleanStyles(op.styles),
+          },
+        ];
+      case "insertSection":
+        return [{ ...op, html: op.html && cleanHtml(op.html), css: undefined }];
+      case "replaceImage":
+        if (!reachesOut(op.src)) return [op];
+        warnings.add("Skipped a new image: the AI used a web address you did not give it");
+        return [];
+      default:
+        return [op];
+    }
+  });
+  return { ...plan, operations, warnings: [...plan.warnings, ...warnings] };
 }

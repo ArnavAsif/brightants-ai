@@ -1,8 +1,8 @@
-# BrightAnts AI — AI Configuration & Structured Operation Protocol
+# Tweako AI — AI Configuration & Structured Operation Protocol
 
 ## Provider-Independent Architecture
 
-BrightAnts AI separates core editing from AI providers via `apps/api`:
+The extension asks the provider directly with the user's own key; see [AI_PROVIDER_SETUP.md](./AI_PROVIDER_SETUP.md). The table below is about the optional gateway in `apps/api`, which the extension no longer uses:
 
 | Provider | Env Variable | Streaming | Structured JSON | Vision | Prompt Caching |
 | --- | --- | --- | --- | --- | --- |

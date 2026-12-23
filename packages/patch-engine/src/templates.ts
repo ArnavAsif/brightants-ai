@@ -33,13 +33,17 @@ export function resolveDesignTokens(profile?: DesignSystemProfile | null): Desig
   };
 }
 
+/** Text from the user or the AI goes into markup below, so it must stay text. */
+const asText = (value?: string): string | undefined =>
+  value?.trim().replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
 export function buildElementHtml(
   elementType: ElementType,
   text?: string,
   profile?: DesignSystemProfile | null,
 ): { html: string; attachBehavior?: "accordion" | "tabs" } {
   const t = resolveDesignTokens(profile);
-  const label = text?.trim();
+  const label = asText(text);
 
   switch (elementType) {
     case "heading":
@@ -146,13 +150,13 @@ export function buildSectionHtml(
   profile?: DesignSystemProfile | null,
 ): { html: string; attachBehavior?: "accordion" | "tabs"; requiresBackend: boolean; backendNote?: string } {
   const t = resolveDesignTokens(profile);
-  const title = options.title?.trim();
-  const subtitle = options.subtitle?.trim();
+  const title = asText(options.title);
+  const subtitle = asText(options.subtitle);
 
   const wrap = (inner: string, requiresBackend = false, note?: string) => ({
     html: `<section data-webmorph-section="${sectionType}"${requiresBackend || options.isVisualMockup ? ' data-webmorph-mockup="true"' : ""} style="padding:64px 24px;background:${t.bg};color:${t.text};font-family:${t.fontFamily}"><div style="max-width:1160px;margin:0 auto">${inner}${
       requiresBackend
-        ? `<p style="margin:16px 0 0 0;font-size:0.75rem;color:${t.mutedText}">Visual mockup — ${note ?? "connect a backend endpoint to persist submissions."}</p>`
+        ? `<p style="margin:16px 0 0 0;font-size:0.75rem;color:${t.mutedText}">Visual mockup — ${asText(note) ?? "connect a backend endpoint to persist submissions."}</p>`
         : ""
     }</div></section>`,
     requiresBackend,

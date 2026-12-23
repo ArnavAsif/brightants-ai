@@ -1,7 +1,7 @@
 import { create } from "zustand";
+import { PROVIDER_IDS, ProviderError, PROVIDERS, type ProviderId } from "@webmorph/ai-engine";
 import type {
   AIEditPlan,
-  AIModelConfig,
   CapabilityReport,
   ContextScope,
   DiagnosticsReport,
@@ -13,6 +13,7 @@ import type {
 } from "@webmorph/shared-schema";
 import type { LayerTreeNode } from "@webmorph/dom-engine";
 import type { Locale } from "@webmorph/utils";
+import { disconnect, openCatalog, type Catalog } from "./ai-connection.js";
 
 export type SidePanelTab =
   | "layers"
@@ -48,96 +49,43 @@ export interface EditorRemoteState {
 
 const SETTINGS_STORAGE_KEY = "brightants_settings_v1";
 
+/** Raise this when what is sent, or to whom, changes: everybody is asked again. */
+export const CONSENT_VERSION = 1;
+/** Who receives data: an AI provider, or Google's speech service behind Chrome's voice typing. */
+export type ConsentKind = ProviderId | "voice";
+
+export interface AiSettings {
+  provider: ProviderId;
+  /** The model picked for each provider. */
+  models: Partial<Record<ProviderId, string>>;
+  imageModel?: string;
+  /** "provider/model id" */
+  favorites: string[];
+}
+
 export interface PersistedSettings {
   /** Set once the light-first design has been shown; older saves only held the dark default. */
   lightFirst?: boolean;
   theme?: "dark" | "light";
   locale?: Locale;
   privacy?: PrivacySettings;
-  aiGatewayUrl?: string;
-  aiGatewayToken?: string;
-  modelConfig?: AIModelConfig;
-  bridgeUrl?: string;
+  ai?: AiSettings;
+  consents?: Partial<Record<ConsentKind, number>>;
 }
 
-export function validateGatewayUrl(raw: string): {
-  valid: boolean;
-  normalized?: string;
-  error?: string;
-} {
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return { valid: false, error: "Enter an HTTPS AI Gateway URL or local development URL." };
-  }
-  let parsed: URL;
+async function readPersistedSettings(): Promise<PersistedSettings> {
   try {
-    parsed = new URL(trimmed);
+    const saved = (await chrome.storage.local.get(SETTINGS_STORAGE_KEY))[SETTINGS_STORAGE_KEY];
+    return saved && typeof saved === "object" ? (saved as PersistedSettings) : {};
   } catch {
-    return { valid: false, error: "Invalid URL format. Example: https://your-api.vercel.app" };
+    return {};
   }
-  const isLocal = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
-  if (parsed.protocol === "https:") {
-    return { valid: true, normalized: parsed.origin + parsed.pathname.replace(/\/+$/, "") };
-  }
-  if (parsed.protocol === "http:" && isLocal) {
-    return { valid: true, normalized: parsed.origin + parsed.pathname.replace(/\/+$/, "") };
-  }
-  return {
-    valid: false,
-    error: "Remote AI Gateway URL must use HTTPS (plain HTTP is only allowed for localhost/127.0.0.1).",
-  };
-}
-
-function getDefaultGatewayUrl(): string {
-  const configured =
-    typeof import.meta !== "undefined"
-      ? ((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.[
-          "VITE_DEFAULT_AI_GATEWAY_URL"
-        ] ?? "")
-      : "";
-  if (configured) {
-    const checked = validateGatewayUrl(configured);
-    if (checked.valid && checked.normalized) return checked.normalized;
-  }
-  return "http://127.0.0.1:8787";
-}
-
-async function readPersistedSettings(): Promise<PersistedSettings | null> {
-  try {
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      const result = await chrome.storage.local.get(SETTINGS_STORAGE_KEY);
-      const val = result?.[SETTINGS_STORAGE_KEY];
-      if (val && typeof val === "object") return val as PersistedSettings;
-    }
-  } catch {
-    // fall through to localStorage
-  }
-  try {
-    if (typeof localStorage !== "undefined") {
-      const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
-      if (raw) return JSON.parse(raw) as PersistedSettings;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return null;
 }
 
 function writePersistedSettings(settings: PersistedSettings): void {
-  try {
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      void chrome.storage.local.set({ [SETTINGS_STORAGE_KEY]: settings });
-    }
-  } catch {
-    // ignore chrome.storage write failure
-  }
-  try {
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
-    }
-  } catch {
-    // ignore localStorage write failure
-  }
+  chrome.storage.local.set({ [SETTINGS_STORAGE_KEY]: settings }).catch(() => {
+    // the settings still work until the panel closes
+  });
 }
 
 interface SidePanelStore {
@@ -153,13 +101,15 @@ interface SidePanelStore {
   capabilityReport: CapabilityReport | null;
   diagnosticsReport: DiagnosticsReport | null;
   privacy: PrivacySettings;
-  aiGatewayUrl: string;
-  aiGatewayToken: string;
   aiScope: ContextScope;
-  modelConfig: AIModelConfig;
+  ai: AiSettings;
+  /** Model lists of connected providers; null means not connected, missing means not looked up yet. */
+  catalogs: Partial<Record<ProviderId, Catalog | null>>;
+  /** What happened the last time a model was really used, by "provider/model id". */
+  modelResults: Record<string, { ok: boolean; text: string }>;
+  consents: Partial<Record<ConsentKind, number>>;
+  consentRequest: { kind: ConsentKind; resolve: (agreed: boolean) => void } | null;
   chat: ChatEntry[];
-  bridgeUrl: string;
-  bridgeToken: string;
 
   hydratePersistedSettings: () => Promise<void>;
   setTheme: (theme: "dark" | "light") => void;
@@ -167,19 +117,26 @@ interface SidePanelStore {
   setActiveTab: (tab: SidePanelTab) => void;
   setCompareOriginal: (val: boolean) => void;
   setEditorState: (state: EditorRemoteState) => void;
+  resetEditor: () => void;
   setDomTree: (tree: LayerTreeNode | null) => void;
   setCapabilityReport: (report: CapabilityReport | null) => void;
   setDiagnosticsReport: (report: DiagnosticsReport | null) => void;
   setLastError: (err: SidePanelStore["lastError"]) => void;
   updatePrivacy: (patch: Partial<PrivacySettings>) => void;
-  setAiGatewayUrl: (url: string) => void;
-  setAiGatewayToken: (token: string) => void;
   setAiScope: (scope: ContextScope) => void;
-  setModelConfig: (patch: Partial<AIModelConfig>) => void;
+  updateAi: (patch: Partial<AiSettings>) => void;
+  setCatalog: (id: ProviderId, catalog: Catalog | null) => void;
+  /** Looks a provider up once per panel; pass refresh to ask the provider again. */
+  loadCatalog: (id: ProviderId, refresh?: boolean) => Promise<void>;
+  disconnectProvider: (id: ProviderId) => Promise<void>;
+  setModelResult: (id: ProviderId, modelId: string, result: { ok: boolean; text: string }) => void;
+  /** Resolves right away when the user already agreed to the current wording. */
+  ensureConsent: (kind: ConsentKind) => Promise<boolean>;
+  answerConsent: (agreed: boolean) => void;
+  revokeConsents: () => void;
   addChatEntry: (entry: ChatEntry) => void;
   updateChatEntry: (id: string, patch: Partial<ChatEntry>) => void;
   clearChat: () => void;
-  setBridgeConfig: (url: string, token: string) => void;
 }
 
 function extractPersistable(state: SidePanelStore): PersistedSettings {
@@ -188,12 +145,22 @@ function extractPersistable(state: SidePanelStore): PersistedSettings {
     theme: state.theme,
     locale: state.locale,
     privacy: state.privacy,
-    aiGatewayUrl: state.aiGatewayUrl,
-    aiGatewayToken: state.aiGatewayToken,
-    modelConfig: state.modelConfig,
-    bridgeUrl: state.bridgeUrl,
+    ai: state.ai,
+    consents: state.consents,
   };
 }
+
+const NO_EDITOR: EditorRemoteState = {
+  enabled: false,
+  mode: "edit",
+  url: "",
+  title: "",
+  selected: null,
+  multiSelectedCount: 0,
+  history: { undoCount: 0, redoCount: 0, transactions: [] },
+  hasPendingPreview: false,
+  conflicts: [],
+};
 
 export const useSidePanelStore = create<SidePanelStore>((set, get) => ({
   theme: "light",
@@ -203,64 +170,37 @@ export const useSidePanelStore = create<SidePanelStore>((set, get) => ({
   connected: false,
   settingsHydrated: false,
   lastError: null,
-  editor: {
-    enabled: false,
-    mode: "edit",
-    url: "",
-    title: "",
-    selected: null,
-    multiSelectedCount: 0,
-    history: { undoCount: 0, redoCount: 0, transactions: [] },
-    hasPendingPreview: false,
-    conflicts: [],
-  },
+  editor: NO_EDITOR,
   domTree: null,
   capabilityReport: null,
   diagnosticsReport: null,
   privacy: {
     localOnlyMode: false,
-    allowAiContextSharing: true,
     allowScreenshotSharing: false,
     redactEmailsAndPhones: true,
     maxContextTokens: 4000,
   },
-  aiGatewayUrl: getDefaultGatewayUrl(),
-  aiGatewayToken: "",
   aiScope: "selected-element",
-  modelConfig: {
-    provider: "gemini",
-    model: "auto",
-    maxTokens: 8192,
-    temperature: 0.2,
-    taskTier: "small",
-  },
+  ai: { provider: "openrouter", models: {}, favorites: [] },
+  catalogs: {},
+  modelResults: {},
+  consents: {},
+  consentRequest: null,
   chat: [],
-  bridgeUrl: "http://127.0.0.1:4319",
-  bridgeToken: "",
 
   hydratePersistedSettings: async () => {
     const saved = await readPersistedSettings();
-    if (!saved) {
-      set({ settingsHydrated: true });
-      return;
-    }
-    set((s) => {
-      const checkedGateway = saved.aiGatewayUrl ? validateGatewayUrl(saved.aiGatewayUrl) : null;
-      return {
-        settingsHydrated: true,
-        theme: saved.lightFirst && saved.theme ? saved.theme : s.theme,
-        locale: saved.locale === "bn" || saved.locale === "en" ? saved.locale : s.locale,
-        privacy: saved.privacy ? { ...s.privacy, ...saved.privacy } : s.privacy,
-        aiGatewayUrl:
-          checkedGateway?.valid && checkedGateway.normalized
-            ? checkedGateway.normalized
-            : s.aiGatewayUrl,
-        aiGatewayToken:
-          typeof saved.aiGatewayToken === "string" ? saved.aiGatewayToken : s.aiGatewayToken,
-        modelConfig: saved.modelConfig ? { ...s.modelConfig, ...saved.modelConfig } : s.modelConfig,
-        bridgeUrl: typeof saved.bridgeUrl === "string" && saved.bridgeUrl ? saved.bridgeUrl : s.bridgeUrl,
-      };
-    });
+    set((s) => ({
+      settingsHydrated: true,
+      theme: saved.lightFirst && saved.theme ? saved.theme : s.theme,
+      locale: saved.locale === "bn" || saved.locale === "en" ? saved.locale : s.locale,
+      privacy: { ...s.privacy, ...saved.privacy },
+      ai: saved.ai && PROVIDER_IDS.includes(saved.ai.provider) ? { ...s.ai, ...saved.ai } : s.ai,
+      consents: saved.consents ?? s.consents,
+    }));
+    // Versions up to 0.4 kept a gateway token here and in localStorage; writing back drops it
+    localStorage.removeItem(SETTINGS_STORAGE_KEY);
+    writePersistedSettings(extractPersistable(get()));
   },
 
   setTheme: (theme) => {
@@ -274,6 +214,7 @@ export const useSidePanelStore = create<SidePanelStore>((set, get) => ({
   setActiveTab: (activeTab) => set({ activeTab }),
   setCompareOriginal: (compareOriginal) => set({ compareOriginal }),
   setEditorState: (editor) => set({ editor, connected: true, lastError: null }),
+  resetEditor: () => set({ editor: NO_EDITOR, domTree: null }),
   setDomTree: (domTree) => set({ domTree }),
   setCapabilityReport: (capabilityReport) => set({ capabilityReport }),
   setDiagnosticsReport: (diagnosticsReport) => set({ diagnosticsReport }),
@@ -282,20 +223,45 @@ export const useSidePanelStore = create<SidePanelStore>((set, get) => ({
     set((s) => ({ privacy: { ...s.privacy, ...patch } }));
     writePersistedSettings(extractPersistable(get()));
   },
-  setAiGatewayUrl: (aiGatewayUrl) => {
-    set({ aiGatewayUrl });
-    const checked = validateGatewayUrl(aiGatewayUrl);
-    if (checked.valid && checked.normalized) {
-      writePersistedSettings({ ...extractPersistable(get()), aiGatewayUrl: checked.normalized });
-    }
-  },
-  setAiGatewayToken: (aiGatewayToken) => {
-    set({ aiGatewayToken });
+  setAiScope: (aiScope) => set({ aiScope }),
+  updateAi: (patch) => {
+    set((s) => ({ ai: { ...s.ai, ...patch } }));
     writePersistedSettings(extractPersistable(get()));
   },
-  setAiScope: (aiScope) => set({ aiScope }),
-  setModelConfig: (patch) => {
-    set((s) => ({ modelConfig: { ...s.modelConfig, ...patch } }));
+  setCatalog: (id, catalog) => set((s) => ({ catalogs: { ...s.catalogs, [id]: catalog } })),
+  loadCatalog: async (id, refresh = false) => {
+    if (get().catalogs[id] !== undefined && !refresh) return;
+    try {
+      get().setCatalog(id, await openCatalog(id, refresh));
+    } catch (err) {
+      // A key that stopped working has to be entered again; anything else may pass by itself
+      if (err instanceof ProviderError && err.code === "invalid-key") get().setCatalog(id, null);
+      throw err;
+    }
+  },
+  disconnectProvider: async (id) => {
+    await disconnect(id);
+    get().setCatalog(id, null);
+  },
+  setModelResult: (id, modelId, result) =>
+    set((s) => ({ modelResults: { ...s.modelResults, [`${id}/${modelId}`]: result } })),
+  ensureConsent: (kind) => {
+    if (get().consents[kind] === CONSENT_VERSION) return Promise.resolve(true);
+    get().consentRequest?.resolve(false);
+    return new Promise((resolve) => set({ consentRequest: { kind, resolve } }));
+  },
+  answerConsent: (agreed) => {
+    const request = get().consentRequest;
+    if (!request) return;
+    set((s) => ({
+      consentRequest: null,
+      consents: agreed ? { ...s.consents, [request.kind]: CONSENT_VERSION } : s.consents,
+    }));
+    writePersistedSettings(extractPersistable(get()));
+    request.resolve(agreed);
+  },
+  revokeConsents: () => {
+    set({ consents: {} });
     writePersistedSettings(extractPersistable(get()));
   },
   addChatEntry: (entry) => set((s) => ({ chat: [...s.chat, entry] })),
@@ -304,11 +270,9 @@ export const useSidePanelStore = create<SidePanelStore>((set, get) => ({
       chat: s.chat.map((c) => (c.id === id ? { ...c, ...patch } : c)),
     })),
   clearChat: () => set({ chat: [] }),
-  setBridgeConfig: (bridgeUrl, bridgeToken) => {
-    set({ bridgeUrl, bridgeToken });
-    writePersistedSettings(extractPersistable(get()));
-  },
 }));
+
+export const consentName = (kind: ConsentKind): string => (kind === "voice" ? "Voice typing" : PROVIDERS[kind].name);
 
 export async function sendExtensionMessage<T = unknown>(
   message: ExtensionMessage,

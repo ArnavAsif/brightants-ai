@@ -23,9 +23,9 @@ import { createActionableError, DiagnosticsCollector } from "@webmorph/diagnosti
 import { ChangeReportCapture } from "../change-report.js";
 
 export default defineContentScript({
-  matches: ["https://*/*", "http://*/*"],
-  runAt: "document_idle",
-  main() {
+  // Never injected by itself: the background script adds it to a tab after the user clicks the toolbar icon there
+  registration: "runtime",
+  main(ctx) {
     const win = window as unknown as { __WEBMORPH_INITIALIZED__?: boolean };
     if (win.__WEBMORPH_INITIALIZED__) return;
     win.__WEBMORPH_INITIALIZED__ = true;
@@ -170,7 +170,7 @@ export default defineContentScript({
       toolbarEl = document.createElement("div");
       toolbarEl.className = "wm-toolbar";
       toolbarEl.setAttribute("role", "toolbar");
-      toolbarEl.setAttribute("aria-label", "BrightAnts AI Floating Toolbar");
+      toolbarEl.setAttribute("aria-label", "Tweako AI Floating Toolbar");
       toolbarEl.style.margin = toolbarMargin;
       renderFloatingToolbar();
 
@@ -209,7 +209,7 @@ export default defineContentScript({
       const root = dockHost.attachShadow({ mode: "closed" });
       const frame = document.createElement("iframe");
       frame.src = chrome.runtime.getURL(`sidepanel.html?dock=${dock}`);
-      frame.title = "BrightAnts AI panel";
+      frame.title = "Tweako AI panel";
       frame.allow = "microphone; clipboard-write";
       frame.style.cssText = "border:0;width:100%;height:100%;display:block;color-scheme:normal";
       const grip = document.createElement("div");
@@ -578,7 +578,7 @@ export default defineContentScript({
         window.addEventListener("scroll", scheduleOverlaySync, true);
         window.addEventListener("resize", scheduleOverlaySync, true);
         diagnostics.recordMetric("activationMs", performance.now() - t0);
-        diagnostics.record("info", "content-script", "BrightAnts AI editor activated");
+        diagnostics.record("info", "content-script", "Tweako AI editor activated");
       } else {
         finishInlineTextEdit();
         document.removeEventListener("mousemove", onMouseMove, true);
@@ -599,10 +599,21 @@ export default defineContentScript({
         toolbarEl = null;
         hoveredElement = null;
         patchEngine.reconciler.stop();
-        diagnostics.record("info", "content-script", "BrightAnts AI editor deactivated and cleaned up");
+        diagnostics.record("info", "content-script", "Tweako AI editor deactivated and cleaned up");
       }
       emitStateUpdate();
     }
+
+    // After an update or reload this copy is cut off from the extension; take its toolbar and listeners away
+    ctx.onInvalidated(() => {
+      if (chrome.runtime?.id) return;
+      try {
+        setPageDock(null);
+        setEnabled(false);
+      } catch {
+        // the last step reports to the extension, which is gone
+      }
+    });
 
     chrome.runtime.onMessage.addListener((rawMessage, _sender, sendResponse) => {
       const parsed = ExtensionMessageSchema.safeParse(rawMessage);

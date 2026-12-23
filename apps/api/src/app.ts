@@ -132,8 +132,8 @@ export function createApiApp(options: ApiAppOptions = {}): Hono {
 
   // Bound execution timeout cleanly inside Vercel's serverless maxDuration (60s)
   const configuredTimeout =
-    options.aiTimeoutMs ?? Number(process.env["AI_TIMEOUT_MS"] ?? 45_000);
-  const aiTimeoutMs = Math.min(55_000, Math.max(5_000, configuredTimeout || 45_000));
+    options.aiTimeoutMs ?? Number(process.env["AI_TIMEOUT_MS"] ?? 55_000);
+  const aiTimeoutMs = Math.min(55_000, Math.max(5_000, configuredTimeout || 55_000));
 
   const allowedExtensionIds = new Set(
     (options.allowedExtensionIds ?? parseCsvEnv(process.env["ALLOWED_EXTENSION_IDS"])).map((id) =>
@@ -248,7 +248,7 @@ export function createApiApp(options: ApiAppOptions = {}): Hono {
     c.json({
       ok: true,
       service: "brightants-ai-api",
-      version: "0.4.0",
+      version: "0.5.3",
       health: "/health",
     }),
   );
@@ -266,7 +266,7 @@ export function createApiApp(options: ApiAppOptions = {}): Hono {
     return c.json({
       ok: true,
       service: "brightants-ai-api",
-      version: "0.4.0",
+      version: "0.5.3",
       runtime: isVercel ? "vercel-serverless" : "node",
       databaseMode,
       cloudSyncEnabled: dbStatus.configured && dbStatus.tablesReady,

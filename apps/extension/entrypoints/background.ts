@@ -25,20 +25,31 @@ export default defineBackground(() => {
   // The toolbar icon opens the panel wherever the user last placed it
   async function applyToolbarBehavior(): Promise<void> {
     const dock = await readDock();
-    await chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: dock === "side" }).catch(() => {
-      // ignore if unsupported in older Chromium builds
-    });
+    await chrome.sidePanel.setOptions({ enabled: dock === "side", path: "sidepanel.html" });
   }
   void applyToolbarBehavior();
-  // Fires only while openPanelOnActionClick is off
+  // Only for its side effect: this worker starts with the browser, so the lines above ran before the first click
+  chrome.runtime.onStartup.addListener(() => {});
+  // Chrome gives access to the tab (activeTab) only when it reports the click here, not when it opens the panel itself
+  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
+  // API keys are in storage; page scripts and content scripts have no business there
+  void chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
+  void chrome.storage.session.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
   chrome.action.onClicked.addListener((tab) => {
-    void readDock().then(async (dock) => {
-      if (dock === "window") return openPanelWindow();
+    // Has to come first: Chrome opens the side panel only straight from the click. It refuses while the panel lives elsewhere.
+    const opened = chrome.sidePanel.open({ windowId: tab.windowId }).then(
+      () => true,
+      () => false,
+    );
+    void Promise.all([opened, readDock()]).then(async ([isOpen, dock]) => {
+      if (isOpen) return void chrome.runtime.sendMessage({ type: "CONTENT_EVENT", event: "TAB_ALLOWED" }).catch(() => {});
+      if (dock === "window" || dock === "side") return openPanelWindow();
       const closing = await relayToTab(tab, { type: "CLOSE_PANEL" });
       if ((closing.data as { closed?: boolean } | undefined)?.closed) return;
       // Pages Chrome protects cannot hold a dock, so the icon still opens something useful there
       if (!closing.ok) return openPanelWindow();
-      await relayToTab(tab, { type: "SET_PANEL_DOCK", dock });
+      const docked = await relayToTab(tab, { type: "SET_PANEL_DOCK", dock });
+      if (docked.ok && tab.id) await rememberDockedTab(tab.id, true);
     });
   });
 
@@ -62,12 +73,25 @@ export default defineBackground(() => {
     chrome.runtime.sendMessage({ type: "CONTENT_EVENT", event: "DEVICE_PREVIEW_ENDED" }).catch(() => {});
   });
 
-  chrome.runtime.onInstalled.addListener(() => {
-    chrome.storage.local.set({
-      webmorph_initialized_at: Date.now(),
-      webmorph_version: chrome.runtime.getManifest().version,
+  // A panel docked in the page is gone after a link is followed; the page still knows it had one
+  chrome.tabs.onUpdated.addListener((tabId, change) => {
+    if (change.status !== "complete") return;
+    void readDockedTabs().then((tabs) => {
+      // Fails on another site, where the user has to click the icon again
+      if (tabs.includes(tabId)) return injectEditor(tabId).catch(() => rememberDockedTab(tabId, false));
+      return undefined;
     });
   });
+  async function readDockedTabs(): Promise<number[]> {
+    return ((await chrome.storage.session.get("docked_tabs"))["docked_tabs"] as number[] | undefined) ?? [];
+  }
+  async function rememberDockedTab(tabId: number, docked: boolean): Promise<void> {
+    const others = (await readDockedTabs()).filter((id) => id !== tabId);
+    await chrome.storage.session.set({ docked_tabs: docked ? [...others, tabId] : others });
+  }
+  async function injectEditor(tabId: number): Promise<void> {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["content-scripts/content.js"] });
+  }
 
   /** The page being edited: the host of a docked panel, else the active tab of the last browser window. */
   async function getTargetTab(sender: chrome.runtime.MessageSender): Promise<chrome.tabs.Tab | null> {
@@ -86,19 +110,26 @@ export default defineBackground(() => {
       return { ok: false, error: createActionableError("RESTRICTED_WEBSITE", restricted.reason) };
     }
 
+    if ((message as { type?: string }).type === "CLOSE_PANEL") await rememberDockedTab(tab.id, false);
     try {
       const response = (await chrome.tabs.sendMessage(tab.id, message)) as ExtensionResponse;
       return response ?? { ok: true };
     } catch {
-      // Service worker recovery or first-time activation on tab without content script
+      // First use on this page
       try {
-        await chrome.scripting.executeScript({
-          target: { tabId: tab.id },
-          files: ["content-scripts/content.js"],
-        });
+        await injectEditor(tab.id);
         const retryResponse = (await chrome.tabs.sendMessage(tab.id, message)) as ExtensionResponse;
         return retryResponse ?? { ok: true };
       } catch (err) {
+        if (/cannot access|cannot be scripted|must request permission/i.test(String(err))) {
+          return {
+            ok: false,
+            error: createActionableError(
+              "MISSING_PERMISSIONS",
+              "Click the Tweako AI icon in the Chrome toolbar to edit this page.",
+            ),
+          };
+        }
         return {
           ok: false,
           error: createActionableError(
@@ -150,7 +181,9 @@ export default defineBackground(() => {
           await applyToolbarBehavior();
         }
         if (msg.dock === "window") await openPanelWindow(msg.breakpoint);
-        const res = await relayToTab(await getTargetTab(sender), msg);
+        const tab = await getTargetTab(sender);
+        const res = await relayToTab(tab, msg);
+        if (tab?.id) await rememberDockedTab(tab.id, res.ok && msg.dock !== "side" && msg.dock !== "window");
         // Side panel and window work without a page; docking inside one does not
         return msg.dock === "side" || msg.dock === "window" ? { ok: true } : res;
       };

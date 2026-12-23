@@ -141,6 +141,12 @@ function buildOutline(root: Element, registry: ElementIdentityRegistry, redactEm
   return nodes;
 }
 
+/** Query strings and fragments carry search words, session ids and reset tokens, never design. */
+const withoutQuery = (url: string): string => (url.startsWith("#") ? url : url.replace(/[?#].*$/s, ""));
+/** A picture often needs its query to load, so only signed or private ones lose it. */
+const withoutSecretQuery = (url: string): string =>
+  /[?&#][^=&]*(sig|token|key|auth|secret|session|credential|expires|policy)/i.test(url) ? withoutQuery(url) : url;
+
 function serializeRedactedSubtree(
   el: Element,
   privacy: PrivacySettings,
@@ -197,6 +203,13 @@ function serializeRedactedSubtree(
     if (style?.includes("data:")) node.setAttribute("style", style.replace(/url\((["']?)data:[^)]*\)/g, "url(embedded-image)"));
   }
 
+  for (const node of [clone, ...Array.from(clone.querySelectorAll("[href], [src], [action], [formaction], [poster]"))]) {
+    for (const name of ["href", "src", "action", "formaction", "poster"]) {
+      const value = node.getAttribute(name);
+      if (value) node.setAttribute(name, name === "src" || name === "poster" ? withoutSecretQuery(value) : withoutQuery(value));
+    }
+  }
+
   let html = clone.outerHTML.replace(/\s{2,}/g, " ").trim();
   const afterRedact = redactSensitiveText(html, {
     redactEmailsAndPhones: privacy.redactEmailsAndPhones,
@@ -227,7 +240,6 @@ export class ContextEngine {
   }): CollectedAIContext {
     const privacy: PrivacySettings = {
       localOnlyMode: false,
-      allowAiContextSharing: true,
       allowScreenshotSharing: false,
       redactEmailsAndPhones: true,
       maxContextTokens: 4000,
@@ -313,7 +325,7 @@ export class ContextEngine {
 
     return {
       scope,
-      url: redactSensitiveText(doc.location?.href ?? ""),
+      url: redactSensitiveText(withoutQuery(doc.location?.href ?? "")),
       viewport,
       selectedElement: selectedInspection,
       selectedElements: selectedInspections,

@@ -1,10 +1,10 @@
-# BrightAnts AI — Architecture
+# Tweako AI — Architecture
 
 > **Tagline:** Edit any website. Visually. Intelligently. Instantly.
 
 ## System Overview
 
-BrightAnts AI operates directly on the live webpage loaded in Google Chrome without re-rendering it inside an iframe or screenshot canvas. All editing primitives are decomposed into strictly typed, independently testable packages orchestrated across five runtime applications.
+Tweako AI operates directly on the live webpage loaded in Google Chrome without re-rendering it inside an iframe or screenshot canvas. All editing primitives are decomposed into strictly typed, independently testable packages orchestrated across five runtime applications.
 
 ```text
 +-----------------------------------------------------------------------------+
@@ -22,7 +22,7 @@ BrightAnts AI operates directly on the live webpage loaded in Google Chrome with
 |  |  Chrome Side Panel (React)|<---->|  Background Service Worker (MV3)   |  |
 |  |  - Layers / Properties    |      |  - Tab state & SW recovery         |  |
 |  |  - AI Assistant / Voice   |      |  - IndexedDB / Chrome Storage sync |  |
-|  |  - Responsive / Revisions |      |  - Gateway & Bridge relay          |  |
+|  |  - Responsive / Revisions |      |  - Loads the editor after a click  |  |
 |  |  - Export / Diagnostics   |      +--------+------------------+--------+  |
 |  +---------------------------+               |                  |           |
 +----------------------------------------------|------------------|-----------+
@@ -41,12 +41,14 @@ BrightAnts AI operates directly on the live webpage loaded in Google Chrome with
                                                             +-------------------------+
 ```
 
+Since 0.5.0 the side panel sends AI requests straight to the provider the user connected (`packages/ai-engine/src/providers.ts`). `apps/api` and `apps/local-bridge` are separate tools that the extension does not contact.
+
 ## Security Invariants
 
 1. **No Arbitrary Code Execution**: No `eval()`, `new Function()`, or AI-generated JavaScript execution anywhere in the extension, bridge, or backend.
 2. **Structured Operations Only**: AI responses must conform to the versioned Zod operation schema (`@webmorph/shared-schema`) and pass `@webmorph/security-engine` sanitization before execution.
 3. **CSS Isolation**: All extension overlays and floating toolbars mount inside an isolated Shadow DOM host (`data-webmorph-ui="true"`) with `all: initial` reset and excluded from DOM selection.
-4. **Secret Isolation**: AI provider API keys reside exclusively in `apps/api` environment configuration or local user-authorized backend, never bundled in `apps/extension`.
+4. **Secret Isolation**: The extension holds only the user's own API key, in `chrome.storage.session` (or `local` if the user asks), closed to content scripts. No key is ever bundled.
 5. **Privacy & Untrusted Content**: Sensitive form inputs, tokens, and PII are redacted before AI context transmission; all webpage content is fenced as untrusted data against prompt injection.
 6. **Local Bridge Least Privilege**: Binds strictly to `127.0.0.1`, enforces short-lived pairing tokens, origin validation, canonical path containment, and separate authorization for destructive or command execution actions.
 

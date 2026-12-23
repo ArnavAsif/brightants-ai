@@ -1,4 +1,4 @@
-# BrightAnts AI — Local Bridge & MCP Server Integration
+# Tweako AI — Local Bridge & MCP Server Integration
 
 ## Local Development Bridge (`apps/local-bridge`)
 
@@ -13,7 +13,7 @@ The local bridge connects approved browser edits back to an explicitly authorize
 
 ## MCP Server (`apps/mcp-server`)
 
-The BrightAnts AI MCP server exposes **29 typed tools** over `stdio` for Codex, Claude Code, Gemini CLI, and VS Code MCP clients.
+The Tweako AI MCP server exposes **29 typed tools** over `stdio` for Codex, Claude Code, Gemini CLI, and VS Code MCP clients.
 
 ### Client Configuration Example
 

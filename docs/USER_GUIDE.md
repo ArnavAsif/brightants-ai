@@ -1,8 +1,8 @@
-# BrightAnts AI — Visual Editing, AI & Collaboration Guide
+# Tweako AI — Visual Editing, AI & Collaboration Guide
 
 ## Manual Visual Editing
 
-1. Click **Edit** in the BrightAnts AI Side Panel to activate isolated Shadow DOM overlays on the current tab.
+1. Click the Tweako AI icon in the toolbar, then **Start editing** in the Tweako AI Side Panel to activate isolated Shadow DOM overlays on the current tab.
 2. Hover any supported website element to preview its bounding box and click to select it.
    - `Shift + Click` selects multiple elements.
    - `Double-Click` starts inline text editing while preserving nested icons, spans, and event handlers.

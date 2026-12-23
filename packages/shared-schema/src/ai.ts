@@ -41,7 +41,6 @@ export type ContextScope = z.infer<typeof ContextScopeSchema>;
 
 export const PrivacySettingsSchema = z.object({
   localOnlyMode: z.boolean().default(false),
-  allowAiContextSharing: z.boolean().default(true),
   allowScreenshotSharing: z.boolean().default(false),
   redactEmailsAndPhones: z.boolean().default(true),
   maxContextTokens: z.number().int().min(500).max(32000).default(4000),

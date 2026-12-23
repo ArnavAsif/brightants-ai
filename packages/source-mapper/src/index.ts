@@ -252,12 +252,12 @@ export function generateSourcePatchProposal(options: {
         const decls = Object.entries(op.properties)
           .map(([k, v]) => `  ${k}: ${v};`)
           .join("\n");
-        updated = `${updated.trimEnd()}\n\n/* BrightAnts AI patch */\n${selector} {\n${decls}\n}\n`;
+        updated = `${updated.trimEnd()}\n\n/* Tweako AI patch */\n${selector} {\n${decls}\n}\n`;
         summaries.push(`Appended CSS rule for ${selector}`);
       } else if (options.originalTextHint && updated.includes(options.originalTextHint)) {
         const comment = fullPath.endsWith(".html")
-          ? `<!-- BrightAnts AI style update: ${stylePairs} -->\n`
-          : `{/* BrightAnts AI style update: ${stylePairs} */}\n`;
+          ? `<!-- Tweako AI style update: ${stylePairs} -->\n`
+          : `{/* Tweako AI style update: ${stylePairs} */}\n`;
         updated = updated.replace(options.originalTextHint, `${comment}${options.originalTextHint}`);
         summaries.push(`Annotated style update (${stylePairs})`);
       }

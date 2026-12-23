@@ -7,15 +7,15 @@ import { redactSensitiveText } from "@webmorph/security-engine";
 import { createId } from "@webmorph/utils";
 
 export const ERROR_ACTION_HINTS: Record<DiagnosticsErrorCode, string> = {
-  MISSING_PERMISSIONS: "Grant optional host or debugger permissions from the extension prompt and retry.",
+  MISSING_PERMISSIONS: "Chrome lets the editor into a page only after you click its icon there. Pages like chrome:// and the Chrome Web Store stay closed.",
   RESTRICTED_WEBSITE:
     "Chrome restricts extensions on chrome://, chrome-extension://, and Chrome Web Store pages. Open a standard http(s) website.",
   DISCONNECTED_COMPONENT:
-    "Reload the webpage or reopen the BrightAnts AI Side Panel to re-establish the content script connection.",
+    "Reload the webpage or reopen the Tweako AI Side Panel to re-establish the content script connection.",
   INVALID_AI_CONFIG:
-    "Verify the configured AI provider, model name, and backend gateway URL in Settings.",
+    "Check the AI provider, key and model in Settings.",
   AI_RATE_LIMIT: "The configured AI provider rate-limited this request. Wait briefly or switch models.",
-  NETWORK_FAILURE: "Check network connectivity and ensure the BrightAnts AI gateway is reachable.",
+  NETWORK_FAILURE: "Check your internet connection and try again.",
   TARGET_RESOLUTION_FAILED:
     "The target element changed or could not be matched with high confidence. Re-select it manually.",
   FRAMEWORK_CONFLICT:
@@ -27,7 +27,7 @@ export const ERROR_ACTION_HINTS: Record<DiagnosticsErrorCode, string> = {
     "Multiple candidate source files matched. Choose the exact component file before generating a patch.",
   SECURITY_BLOCKED:
     "A potentially unsafe HTML, SVG, CSS, URL, or file path operation was blocked by the security engine.",
-  VALIDATION_ERROR: "Operation payload did not match the BrightAnts AI versioned schema.",
+  VALIDATION_ERROR: "Operation payload did not match the Tweako AI versioned schema.",
 };
 
 export interface DiagnosticsStateSnapshot {

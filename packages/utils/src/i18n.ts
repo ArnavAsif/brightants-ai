@@ -2,7 +2,8 @@ export type Locale = "en" | "bn";
 
 export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
   en: {
-    "app.name": "BrightAnts AI",
+    "app.name": "Tweako AI",
+    "app.maker": "Powered by BrightAnts",
     "app.tagline": "Edit any website. Visually. Intelligently. Instantly.",
     "toolbar.activate": "Activate Editor",
     "toolbar.deactivate": "Deactivate Editor",
@@ -98,7 +99,8 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     "error.disconnected": "Reconnect to the active tab to resume live editing.",
   },
   bn: {
-    "app.name": "ব্রাইটঅ্যান্টস এআই",
+    "app.name": "টুইকো এআই",
+    "app.maker": "BrightAnts-এর তৈরি",
     "app.tagline": "যেকোনো ওয়েবসাইট এডিট করুন। ভিজ্যুয়ালি। বুদ্ধিমত্তার সাথে। তাৎক্ষণিকভাবে।",
     "toolbar.activate": "এডিটর চালু করুন",
     "toolbar.deactivate": "এডিটর বন্ধ করুন",

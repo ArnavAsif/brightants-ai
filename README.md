@@ -1,10 +1,12 @@
-# BrightAnts AI
+# Tweako AI
 
-**Edit any website. Visually. Intelligently. Instantly.**
+**AI-based UI experimentation.** Made by BrightAnts.
 
-**Current Version**: `0.4.0`
+**Current Version**: `0.5.3`
 
-BrightAnts AI is a production-grade AI-powered Chrome Extension and developer toolchain that lets developers, designers, agencies, freelancers, and clients visually edit live websites directly in Google Chrome, apply natural-language AI design changes, manage client revisions, export framework-ready code, and safely synchronize approved changes back to local source code or AI coding agents via MCP.
+Tweako AI is a Chrome extension for trying out design changes on any web page, in your own browser: by hand, or by describing them to an AI model you connect with your own API key. Changes can be exported as code. The real website is never changed.
+
+The extension needs no server. To give it to others, see [docs/CHROME_WEB_STORE.md](./docs/CHROME_WEB_STORE.md) and [docs/BETA_TESTING_GUIDE.md](./docs/BETA_TESTING_GUIDE.md). For AI, see [docs/AI_PROVIDER_SETUP.md](./docs/AI_PROVIDER_SETUP.md).
 
 ## Quick Start
 
@@ -34,6 +36,12 @@ This updates every version number and adds a row here and in [CHANGELOG.md](./CH
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 0.5.3 | 2026-12-23 | Sharper extension icon, redrawn from the clear original |
+| 0.5.2 | 2026-12-23 | More room in the panel's header; Powered by BrightAnts now has its own line at the bottom of every tab |
+| 0.5.1 | 2026-12-23 | New Tweako AI logo and icon, and the panel now shows that it is powered by BrightAnts |
+| 0.5.0 | 2026-12-23 | New name: Tweako AI, made by BrightAnts; AI now uses your own key: connect OpenRouter, Anthropic, Google Gemini, OpenAI, DeepSeek, Groq or Mistral in Settings, and pick from the models your account really offers; no server of ours in between; Asks before anything on a page is sent to an AI, shows exactly what would be sent, and can take the permission back; The extension can only see a page after you click its icon there; it no longer asks for access to all websites; Keys are forgotten when Chrome closes unless you choose to keep them; Fixed: titles and icon names could inject markup, page addresses were sent to AI with their query, AI could add outside addresses, and an old toolbar stayed after an update |
+| 0.4.2 | 2026-12-23 | Claude works again: the gateway no longer sends a setting that current Claude models reject, and the default is Claude Sonnet 5.6 |
+| 0.4.1 | 2026-12-23 | Fixed AI requests timing out when a Gemini model is busy: the next model now starts beside a slow one after 12 seconds and the first good answer is used; Gemini uses light thinking so edits arrive faster |
 | 0.4.0 | 2026-12-22 | New change report: before and after pictures with a list of what is different now, ready to save as a PDF; Redo works again after undoing an AI edit that was not applied yet, and after undoing text while typing |
 | 0.3.0 | 2026-12-22 | New colorful design in light and dark, with cards, colored icons and Style/Layout/Content/Advanced tabs; Close button on the panel; the toolbar icon also opens and closes a docked panel; New Animate tab, hide and lock buttons, step values with arrow keys, edit all sides at once |
 | 0.2.1 | 2026-12-22 | AI suggestions in the English panel are all in English |
@@ -43,7 +51,8 @@ This updates every version number and adds a row here and in [CHANGELOG.md](./CH
 ## Workspace Layout
 
 - `apps/extension` — WXT Chrome Manifest V3 Extension (Side Panel + isolated Shadow DOM overlays + Service Worker)
-- `apps/api` — Hono AI Gateway (OpenAI, Anthropic, Gemini, OpenAI-compatible, local Ollama) + Drizzle/PostgreSQL backend
+- `apps/website` — Home, privacy policy, how-to and support pages, also shown inside the extension
+- `apps/api` — Optional AI gateway and project database. The extension has not used it since 0.5.0
 - `apps/dashboard` — Project & Client Revision Management Dashboard
 - `apps/local-bridge` — Secure localhost bridge for source mapping, diff previews, patch application & rollback
 - `apps/mcp-server` — MCP server exposing 29 typed tools for Codex, Claude Code, Gemini CLI & VS Code

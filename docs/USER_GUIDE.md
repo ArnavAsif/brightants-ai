@@ -8,7 +8,7 @@
    - `Double-Click` starts inline text editing while preserving nested icons, spans, and event handlers.
    - `Alt + Up / Down / Left / Right` navigates parent, child, and sibling elements.
    - `Ctrl/Cmd + Z` and `Ctrl/Cmd + Y` undo and redo logical transactions.
-3. Switch between **Edit**, **Interact**, **Preview**, and **Client** modes at any time without losing applied patches.
+3. **Select** lets you pick elements. **Deselect** lets go of the element, so that links and buttons on the page work as usual. Edits stay in both.
 4. Drag the corner handle to resize (`Shift` locks aspect ratio). Dragging respects Flex/Grid containers instead of blindly forcing `position: absolute`.
 
 ## Properties Panel
@@ -25,9 +25,8 @@ Organizes real-time editing into 15 collapsible sections: Content, Layout, Dimen
 
 Select a viewport preset (`1920px`, `1440px`, `1280px`, `1024px`, `768px`, `430px`, `390px`, `375px`, or custom) in the **Resp** tab. Any style edit made while a breakpoint is active writes a scoped `@media` rule without overwriting global styles, and runs a responsive audit detecting horizontal overflow, oversized images, and small mobile touch targets.
 
-## Client Meeting Mode & Voice Editing
+## Voice Editing
 
-- **Client Mode** hides technical controls, offers instant **Original vs Modified** comparison, revision approval, and element/section/page client comments stored in IndexedDB.
 - **Voice Editing** supports English (`en-US`) and Bangla (`bn-BD`), requests microphone permission only on click, and displays the transcript for review before applying changes.
 
 ## Code Export

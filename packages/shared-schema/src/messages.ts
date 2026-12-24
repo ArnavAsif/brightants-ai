@@ -12,7 +12,7 @@ export const ExtensionMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("TOGGLE_EDITOR"), enabled: z.boolean() }),
   z.object({
     type: z.literal("SET_MODE"),
-    mode: z.enum(["edit", "interact", "preview", "client-meeting"]),
+    mode: z.enum(["edit", "interact"]),
   }),
   z.object({ type: z.literal("GET_EDITOR_STATE") }),
   z.object({ type: z.literal("SELECT_ELEMENT"), target: ElementTargetRefSchema }),

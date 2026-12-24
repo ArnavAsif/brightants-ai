@@ -24,7 +24,7 @@
 | 20 | Preserve existing animations unless changed | `detectExistingAnimations` (CSS/WAAPI/GSAP/Framer/AOS/Lottie) | `tests/compatibility/universal-lab.test.ts` |
 | 21 | Add secure new animations and interactions | `packages/animation-engine` bundled modules + reduced-motion | `tests/unit/engines.test.ts` |
 | 22 | Compare original and modified states | `setCompareOriginalMode` + Side Panel Compare toggle | `tests/integration/workflows.test.ts` |
-| 23 | Save client revisions and approvals | Client Meeting Mode + IndexedDB + API CRUD | `tests/integration/workflows.test.ts`, `apps/extension`, `apps/dashboard` |
+| 23 | Save client revisions and approvals | IndexedDB + API CRUD | `tests/integration/workflows.test.ts`, `apps/extension`, `apps/dashboard` |
 | 24 | Export clean HTML and CSS | `packages/code-exporter` | `tests/unit/engines.test.ts` |
 | 25 | Export framework-specific code | React JSX/TSX, Next.js, Tailwind, Shopify Liquid, Vue | `tests/unit/engines.test.ts` |
 | 26 | Connect to an authorized local project | `apps/local-bridge` pairing & root registration | `tests/integration/workflows.test.ts` |

@@ -310,6 +310,48 @@ const KEY_COMPUTED_PROPERTIES = [
   "animation",
 ];
 
+/** Elements that are there to hold text; any other one counts as a container unless it has text of its own. */
+const TEXT_TAGS = new Set(
+  "h1 h2 h3 h4 h5 h6 p a button span li label td th dt dd strong em b i u s small mark q cite time code pre blockquote address figcaption caption summary legend option".split(" "),
+);
+/** What is inside these is not text on the page. */
+const NOT_TEXT_TAGS = new Set(
+  "svg script style noscript template select textarea iframe video audio canvas object".split(" "),
+);
+/** An element with more pieces than this is a part of the page, not a text. */
+const MAX_TEXTS = 6;
+
+function readTexts(el: Element, registry: ElementIdentityRegistry): ElementInspection["texts"] {
+  const tag = el.tagName.toLowerCase();
+  const isText = (node: Node) => node.nodeType === 3 && Boolean((node.textContent ?? "").trim());
+  if (NOT_TEXT_TAGS.has(tag) || !(TEXT_TAGS.has(tag) || Array.from(el.childNodes).some(isText))) return [];
+
+  const texts: ElementInspection["texts"] = [];
+  const walk = (parent: Element) => {
+    let index = 0;
+    for (const node of Array.from(parent.childNodes)) {
+      if (texts.length > MAX_TEXTS) return;
+      if (isText(node)) {
+        const text = (node.textContent ?? "").trim();
+        texts.push({
+          editorId: registry.getOrAssignId(parent),
+          index: index++,
+          text: parent.closest("pre") ? text : text.replace(/\s+/g, " "),
+        });
+      } else if (node.nodeType === 1) {
+        const child = node as Element;
+        if (!NOT_TEXT_TAGS.has(child.tagName.toLowerCase()) && !isExtensionElement(child)) walk(child);
+      }
+    }
+  };
+  walk(el);
+  if (texts.length > MAX_TEXTS) return [];
+  if (texts.length === 0 && el.children.length === 0) {
+    return [{ editorId: registry.getOrAssignId(el), index: 0, text: "" }];
+  }
+  return texts;
+}
+
 export function inspectElement(
   el: Element,
   registry: ElementIdentityRegistry,
@@ -424,6 +466,7 @@ export function inspectElement(
     inlineStyles,
     attributes,
     textContent: (el.textContent ?? "").trim(),
+    texts: readTexts(el, registry),
     hasNestedMarkup,
     childCount: el.children.length,
     capability: detectElementCapability(el),

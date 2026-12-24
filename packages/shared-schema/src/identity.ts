@@ -137,6 +137,8 @@ export const ElementInspectionSchema = z.object({
   inlineStyles: z.record(z.string(), z.string()),
   attributes: z.record(z.string(), z.string()),
   textContent: z.string(),
+  /** The pieces of text that make up this element, each with the element it sits in. Empty for a mere container. */
+  texts: z.array(z.object({ editorId: z.string(), index: z.number().int().nonnegative(), text: z.string() })),
   hasNestedMarkup: z.boolean(),
   childCount: z.number().int().nonnegative(),
   capability: CapabilityKindSchema,

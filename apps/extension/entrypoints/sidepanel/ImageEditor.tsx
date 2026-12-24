@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ImagePlus, Sparkles, Upload } from "lucide-react";
+import { ImagePlus, Sparkles, Trash2, Upload } from "lucide-react";
 import { generateGeminiImage } from "@webmorph/ai-engine";
 import type { ElementInspection } from "@webmorph/shared-schema";
 import { WmButton } from "@webmorph/ui";
@@ -50,9 +50,11 @@ export interface ImageEditorProps {
   pageUrl: string;
   onReplace: (src: string, label: string) => Promise<void>;
   onAltChange: (alt: string) => void;
+  /** Takes the background image off again. */
+  onRemove: () => void;
 }
 
-export function ImageEditor({ sel, pageUrl, onReplace, onAltChange }: ImageEditorProps): React.JSX.Element {
+export function ImageEditor({ sel, pageUrl, onReplace, onAltChange, onRemove }: ImageEditorProps): React.JSX.Element {
   const fileInput = useRef<HTMLInputElement>(null);
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState<"upload" | "generate" | null>(null);
@@ -146,6 +148,11 @@ export function ImageEditor({ sel, pageUrl, onReplace, onAltChange }: ImageEdito
         <WmButton size="xs" className="shrink-0" disabled={busy !== null} onClick={() => fileInput.current?.click()}>
           <Upload className="h-3.5 w-3.5" /> Upload
         </WmButton>
+        {!isImg && current && (
+          <WmButton size="xs" variant="danger" className="shrink-0" onClick={onRemove}>
+            <Trash2 className="h-3.5 w-3.5" /> Remove
+          </WmButton>
+        )}
         <input
           key={sel.editorId}
           placeholder="or paste an image URL"

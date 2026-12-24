@@ -81,6 +81,86 @@ test("edits by hand without any key or network request, with undo and redo", asy
   expect(requests.filter((url) => !own.some((start) => url.startsWith(start)))).toEqual([]);
 });
 
+test("the panel shows only what fits the element, and Deselect gives the page back", async () => {
+  const page = await browser.context.newPage();
+  await page.goto(site.url);
+  const panel = await browser.openPanel(page);
+  await panel.getByTitle("Activate Editor").click();
+  const modes = panel.getByRole("group", { name: "Mode" }).getByRole("button");
+  await expect(modes).toHaveText(["Select", "Deselect"]);
+  const content = () => panel.getByRole("tab", { name: "Content" }).click();
+
+  await page.locator("#hero-img").click();
+  await content();
+  await expect(panel.getByRole("heading", { name: "Image", exact: true })).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "Text", exact: true })).toHaveCount(0);
+
+  await page.locator("#products").click({ position: { x: 4, y: 4 } });
+  await content();
+  await expect(panel.getByText("This is a container.")).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Background image" })).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "Text", exact: true })).toHaveCount(0);
+
+  await page.locator("#hero-title").click();
+  await content();
+  await expect(panel.getByRole("textbox", { name: "Text", exact: true })).toHaveValue("Ship Client Website Revisions Live");
+
+  await modes.filter({ hasText: "Deselect" }).click();
+  await expect(panel.getByText("Selecting is off")).toBeVisible();
+  await page.click("#cart-btn");
+  await expect(page.locator("#cart-count")).toHaveText("1");
+  await expect(panel.getByText("Selecting is off")).toBeVisible();
+});
+
+test("a background can be a gradient, see-through or gone, and undo brings it back", async () => {
+  const page = await browser.context.newPage();
+  await page.goto(site.url);
+  const panel = await browser.openPanel(page);
+  await panel.getByTitle("Activate Editor").click();
+  const card = page.locator('[data-testid="product-card-1"]');
+  await card.click({ position: { x: 4, y: 4 } });
+  await panel.getByRole("tab", { name: "Style" }).click();
+  const css = (prop: string) => card.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
+  const fill = panel.getByRole("group", { name: "Background", exact: true });
+
+  await fill.getByLabel("Background opacity").fill("50");
+  await panel.keyboard.press("Enter");
+  await expect.poll(() => css("background-color")).toBe("rgba(248, 250, 252, 0.5)");
+
+  await fill.getByRole("button", { name: "Pick background" }).click();
+  await fill.getByRole("button", { name: "Linear", exact: true }).click();
+  await expect.poll(() => css("background-image")).toContain("linear-gradient(90deg");
+  await fill.getByLabel("Stop 2 hex").fill("ff0000");
+  await panel.keyboard.press("Enter");
+  await expect.poll(() => css("background-image")).toContain("rgb(255, 0, 0) 100%");
+  await fill.getByLabel("Stop 2 opacity").fill("40");
+  await panel.keyboard.press("Enter");
+  await expect.poll(() => css("background-image")).toContain("rgba(255, 0, 0, 0.4) 100%");
+
+  // Dragging a stop is one step in the history, however far it goes
+  const pin = fill.getByRole("button", { name: "Color stop at 100%" });
+  const box = (await pin.boundingBox())!;
+  await panel.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await panel.mouse.down();
+  await panel.mouse.move(box.x - 40, box.y + 5, { steps: 5 });
+  await panel.mouse.move(box.x - 80, box.y + 5, { steps: 5 });
+  await panel.mouse.up();
+  await expect.poll(() => css("background-image")).not.toContain("100%");
+  await panel.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => css("background-image")).toContain("rgba(255, 0, 0, 0.4) 100%");
+
+  await fill.getByRole("button", { name: "Add a color" }).click();
+  await expect(fill.getByRole("listitem")).toHaveCount(3);
+  await fill.getByRole("button", { name: "Turn by 45 degrees" }).click();
+  await expect.poll(() => css("background-image")).toContain("135deg");
+
+  await fill.getByRole("button", { name: "Make it transparent" }).click();
+  await expect.poll(() => css("background-image")).toBe("none");
+  await expect.poll(() => css("background-color")).toBe("rgba(0, 0, 0, 0)");
+  await panel.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => css("background-image")).toContain("135deg");
+});
+
 test("keeps working on an open page after the extension is updated", async () => {
   const page = await browser.context.newPage();
   await page.goto(site.url);

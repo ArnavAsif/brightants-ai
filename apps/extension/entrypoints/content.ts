@@ -38,7 +38,7 @@ export default defineContentScript({
     const lockedIds = new Set<string>();
 
     let enabled = false;
-    let mode: "edit" | "interact" | "preview" | "client-meeting" = "edit";
+    let mode: "edit" | "interact" = "edit";
     let hoveredElement: Element | null = null;
     let selectedElement: Element | null = null;
     let multiSelectedElements: Element[] = [];
@@ -292,9 +292,8 @@ export default defineContentScript({
         toolbarEl!.appendChild(sep);
       };
 
-      addBtn("Edit", () => setMode("edit"), mode === "edit");
-      addBtn("Interact", () => setMode("interact"), mode === "interact");
-      addBtn("Preview", () => setMode("preview"), mode === "preview");
+      addBtn("Select", () => setMode("edit"), mode === "edit");
+      addBtn("Deselect", () => setMode("interact"), mode === "interact");
       addSep();
       addBtn("Parent", () => navigateSelection("parent"));
       addBtn("Child", () => navigateSelection("child"));
@@ -564,8 +563,15 @@ export default defineContentScript({
       patchEngine.history.undo();
     }
 
-    function setMode(nextMode: "edit" | "interact" | "preview" | "client-meeting"): void {
+    /** "interact" lets go of the selection and leaves every click to the page itself. */
+    function setMode(nextMode: "edit" | "interact"): void {
       mode = nextMode;
+      if (mode === "interact") {
+        finishInlineTextEdit();
+        selectedElement = null;
+        multiSelectedElements = [];
+        patchEngine.setSelection(null);
+      }
       renderFloatingToolbar();
       scheduleOverlaySync();
       emitStateUpdate();
@@ -692,6 +698,8 @@ export default defineContentScript({
             selectedElement = match.element;
             multiSelectedElements = [match.element];
             patchEngine.setSelection(match.element);
+            // Picked from the panel's list while selecting on the page was off
+            if (mode !== "edit") setMode("edit");
             match.element.scrollIntoView({ behavior: "smooth", block: "nearest" });
             scheduleOverlaySync();
             sendResponse({ ok: true, data: getEditorStatePayload() });

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { detectLayoutAnomalies } from "@webmorph/layout-engine";
+import { inspectElement } from "@webmorph/dom-engine";
 import { PatchEngine } from "@webmorph/patch-engine";
 import type { EditOperation } from "@webmorph/shared-schema";
 
@@ -47,6 +48,55 @@ describe("changing images", () => {
 
     engine.history.undo();
     expect(hero.style.backgroundImage).toBe("");
+  });
+});
+
+describe("content of the selected element", () => {
+  const textsOf = (engine: PatchEngine, selector: string) =>
+    inspectElement(document.querySelector(selector)!, engine.registry).texts;
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <div id="box"><h2>Title</h2><p>Body</p><img id="pic" src="/a.png"></div>
+      <button id="buy"><svg><title>Cart</title></svg> <span>Buy</span> now</button>
+      <div id="own">Only words</div>
+      <p id="empty"></p>`;
+  });
+
+  it("shows text for what holds text, and none for containers and images", () => {
+    const engine = new PatchEngine({ doc: document });
+    const words = (selector: string) => textsOf(engine, selector).map(({ text }) => text);
+    expect(words("#box")).toEqual([]);
+    expect(words("#pic")).toEqual([]);
+    expect(words("svg")).toEqual([]);
+    expect(words("#buy")).toEqual(["Buy", "now"]);
+    expect(words("#own")).toEqual(["Only words"]);
+    expect(words("#empty")).toEqual([""]);
+  });
+
+  it("changes one piece of text and nothing around it", () => {
+    const engine = new PatchEngine({ doc: document });
+    const now = textsOf(engine, "#buy")[1]!;
+    apply(engine, {
+      type: "setText",
+      target: now.editorId,
+      text: "later",
+      textIndex: now.index,
+      preserveNestedMarkup: true,
+    });
+    const buy = document.querySelector("#buy")!;
+    expect(buy.querySelector("span")!.textContent).toBe("Buy");
+    expect(buy.querySelector("svg")).not.toBeNull();
+    expect(buy.lastChild!.textContent).toBe(" later");
+    engine.history.undo();
+    expect(document.querySelector("#buy")!.lastChild!.textContent).toBe(" now");
+  });
+
+  it("puts a background behind a container without touching the image inside it", () => {
+    const engine = new PatchEngine({ doc: document });
+    apply(engine, { type: "replaceImage", target: "#box", src: NEW_SRC, asBackground: true });
+    expect(document.querySelector<HTMLElement>("#box")!.style.backgroundImage).toContain(NEW_SRC);
+    expect(document.querySelector("#pic")!.getAttribute("src")).toBe("/a.png");
   });
 });
 

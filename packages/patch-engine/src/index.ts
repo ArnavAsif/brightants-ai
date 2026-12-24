@@ -49,6 +49,18 @@ export interface PatchEngineOptions {
  * Updates visible text inside an element while preserving nested icons, spans,
  * badges, loading indicators, and event handlers.
  */
+/** Replaces one of an element's own pieces of text, counted without the blank ones, and keeps the spaces around it. */
+function setTextPiece(el: Element, index: number, text: string): void {
+  const pieces = Array.from(el.childNodes).filter((n) => n.nodeType === 3 && (n.textContent ?? "").trim());
+  const piece = pieces[index];
+  if (!piece) {
+    el.append(text);
+    return;
+  }
+  const [, before = "", after = ""] = /^(\s*)[^]*?(\s*)$/.exec(piece.textContent ?? "") ?? [];
+  piece.textContent = `${before}${text}${after}`;
+}
+
 export function setTextPreservingNestedMarkup(el: Element, newText: string): { previousText: string } {
   const directTextNodes = Array.from(el.childNodes).filter(
     (n): n is Text => n.nodeType === 3 && (n.textContent ?? "").trim().length > 0,
@@ -410,6 +422,8 @@ export class PatchEngine {
         const apply = (targetEl: Element) => {
           if (op.richHtml) {
             targetEl.innerHTML = sanitizeHtml(op.richHtml).html;
+          } else if (op.textIndex !== undefined) {
+            setTextPiece(targetEl, op.textIndex, op.text);
           } else if (op.preserveNestedMarkup) {
             setTextPreservingNestedMarkup(targetEl, op.text);
           } else {
@@ -693,7 +707,12 @@ export class PatchEngine {
       }
 
       case "replaceImage": {
-        const img = el.tagName.toLowerCase() === "img" ? (el as HTMLImageElement) : el.querySelector("img");
+        const img =
+          el.tagName.toLowerCase() === "img"
+            ? (el as HTMLImageElement)
+            : op.asBackground
+              ? null
+              : el.querySelector("img");
         if (!img) {
           if (!(el instanceof HTMLElement)) return { ok: false, error: "Target cannot show an image" };
           const hadImage = /url\(/.test(this.doc.defaultView?.getComputedStyle(el).backgroundImage ?? "");

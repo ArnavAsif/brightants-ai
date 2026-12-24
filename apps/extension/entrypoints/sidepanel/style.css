@@ -176,6 +176,36 @@
     transform: translateX(14px);
   }
 
+  .wm-range {
+    @apply wm-focus block h-3 w-full appearance-none rounded-full;
+  }
+  .wm-range::-webkit-slider-thumb {
+    @apply h-4 w-4 appearance-none rounded-full border-2 border-white bg-transparent;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4), inset 0 0 0 1px rgb(0 0 0 / 0.2);
+  }
+  /* A pin above the gradient bar, pointing at its place */
+  .wm-stop {
+    @apply wm-focus absolute -top-8 grid h-6 w-6 -translate-x-1/2 touch-none place-items-center rounded-md;
+    background: var(--card);
+    box-shadow: 0 0 0 1px var(--line), var(--lift);
+  }
+  .wm-stop::after {
+    content: "";
+    @apply absolute left-1/2 top-full -translate-x-1/2;
+    border: 5px solid transparent;
+    border-top-color: var(--card);
+  }
+  .wm-stop > span {
+    @apply h-4 w-4 rounded-sm;
+  }
+  .wm-stop[aria-pressed="true"] {
+    @apply z-1;
+    background: #1a62ec;
+  }
+  .wm-stop[aria-pressed="true"]::after {
+    border-top-color: #1a62ec;
+  }
+
   .wm-heading {
     @apply text-[13px] font-semibold text-zinc-900 dark:text-zinc-50;
   }

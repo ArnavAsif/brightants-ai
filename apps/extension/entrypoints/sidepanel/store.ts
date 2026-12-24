@@ -37,7 +37,7 @@ export interface ChatEntry {
 
 export interface EditorRemoteState {
   enabled: boolean;
-  mode: "edit" | "interact" | "preview" | "client-meeting";
+  mode: "edit" | "interact";
   url: string;
   title: string;
   selected: ElementInspection | null;

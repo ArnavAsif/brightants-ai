@@ -1,6 +1,6 @@
 # Tweako — Implementation Status
 
-- **Current Version**: `0.5.8` (verified development release candidate; bump to `1.0.0` after connecting production AI provider / database keys and completing manual Chrome Web Store review)
+- **Current Version**: `0.5.9` (verified development release candidate; bump to `1.0.0` after connecting production AI provider / database keys and completing manual Chrome Web Store review)
 - **Last Verified**: `2026-12-21` for the table below. For 0.5.0 see [docs/TEST_REPORT.md](./docs/TEST_REPORT.md)
 
 | Phase | Feature Area | Status | Implementation Files | Test Coverage | Validation Results | Known Limitations | Remaining Work |
@@ -18,7 +18,7 @@
 | Phase 11 | Responsive Editing Engine | VERIFIED | `packages/responsive-engine` | Unit + Integration | 10 presets, `@media`/`@container` rules, responsive audit verified | CDP hardware device emulation requires optional debugger consent | None |
 | Phase 12 | Animation & Interaction Engine | VERIFIED | `packages/animation-engine` | Unit + Compatibility | Bundled accordion/tabs/scroll-reveal, reduced-motion, GSAP/Framer/AOS detection verified | Minified 3rd-party JS timelines observable-only | None |
 | Phase 13 | History, Persistence & Version Control | VERIFIED | `packages/history-engine`, `packages/persistence-engine` | Integration (`fake-indexeddb`) | Undo/redo, IndexedDB save/restore, URL scope isolation, import/export verified | None | None |
-| Phase 14 | Client Revision & Collaboration | VERIFIED | `apps/extension`, `apps/dashboard`, `apps/api` | Integration + Build | Client Meeting Mode, Compare toggle, comments, approvals verified | Multi-user cloud sync requires `DATABASE_URL` Postgres/Supabase | Configure Postgres/Supabase in production |
+| Phase 14 | Client Revision & Collaboration | VERIFIED | `apps/extension`, `apps/dashboard`, `apps/api` | Integration + Build | Compare toggle, comments, approvals verified | Multi-user cloud sync requires `DATABASE_URL` Postgres/Supabase | Configure Postgres/Supabase in production |
 | Phase 15 | Code Export Engine | VERIFIED | `packages/code-exporter` | Unit | All 12 formats (incl. Shopify Liquid schema & Next.js) verified | Clearly tagged `inferred-reconstruction` unless source-verified | None |
 | Phase 16 | Local Bridge & Source Sync | VERIFIED | `apps/local-bridge`, `packages/source-mapper` | Integration + Security | Pairing, Next.js mapping, diff preview, token-gated apply, rollback verified | Requires local bridge process & explicit project root | None |
 | Phase 17 | MCP Server Integration | VERIFIED | `apps/mcp-server` | Integration + Build | All 29 typed MCP tools registered & access-classified | Live browser tool execution requires connected extension + bridge | None |

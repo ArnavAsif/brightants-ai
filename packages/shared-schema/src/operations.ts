@@ -92,6 +92,8 @@ const SetTextOpSchema = z.object({
   target: ElementTargetRefSchema,
   text: z.string(),
   preserveNestedMarkup: z.boolean().default(true),
+  /** Changes only this one of the element's own pieces of text, and nothing around it. */
+  textIndex: z.number().int().nonnegative().optional(),
   richHtml: z.string().optional(),
 });
 
@@ -166,6 +168,8 @@ const ReplaceImageOpSchema = z.object({
   src: z.string().min(1),
   alt: z.string().optional(),
   objectFit: z.enum(["cover", "contain", "fill", "none", "scale-down"]).optional(),
+  /** Puts the picture behind the element, instead of into the first <img> inside it. */
+  asBackground: z.boolean().optional(),
 });
 
 const MoveElementOpSchema = z.object({

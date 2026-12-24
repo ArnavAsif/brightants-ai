@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, ChevronDown, ChevronUp } from "lucide-react";
-import { normalizeColorToHex } from "@webmorph/utils";
 
 const CHOICES: Record<string, string[]> = {
   display: ["block", "inline-block", "flex", "inline-flex", "grid", "inline", "none"],
@@ -19,7 +18,6 @@ const ALIGNMENTS = [
   { value: "justify", Icon: AlignJustify },
 ];
 
-const COLOR_PROPS = new Set(["color", "background-color"]);
 /** Without a unit these are ratios, so one step is a tenth. */
 const RATIO_PROPS = new Set(["opacity", "line-height"]);
 const NUMBER = /^(-?\d*\.?\d+)([a-z%]*)$/;
@@ -27,11 +25,6 @@ const NUMBER = /^(-?\d*\.?\d+)([a-z%]*)$/;
 function toLabel(prop: string): string {
   const words = prop.replaceAll("-", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-function colorText(value: string): string {
-  if (value === "transparent" || /^rgba\(.*,\s*0\)$/.test(value)) return "None";
-  return /^rgb\(/.test(value) ? (normalizeColorToHex(value) ?? value) : value;
 }
 
 type Commit = (prop: string, value: string) => void;
@@ -117,42 +110,6 @@ function ValueInput({
   );
 }
 
-function ColorInput({ prop, value, onCommit }: { prop: string; value: string; onCommit: Commit }): React.JSX.Element {
-  const swatch = useRef<HTMLInputElement>(null);
-  const text = colorText(value);
-
-  // React maps onChange to "input", which fires on every pixel of a drag; "change" fires once on close
-  useEffect(() => {
-    const el = swatch.current;
-    if (!el) return undefined;
-    const commit = () => onCommit(prop, el.value);
-    el.addEventListener("change", commit);
-    return () => el.removeEventListener("change", commit);
-  }, [prop, onCommit]);
-
-  return (
-    <span className="relative flex [&_.wm-input]:pl-8.5">
-      <span
-        className="absolute left-1.5 top-1.5 z-1 h-5 w-5 overflow-hidden rounded-md ring-1 ring-black/15 focus-within:ring-2 focus-within:ring-blue-500 dark:ring-white/25"
-        style={{
-          background:
-            text === "None" ? "repeating-conic-gradient(#cfd6e4 0 25%, #ffffff 0 50%) 0 0 / 8px 8px" : value,
-        }}
-      >
-        <input
-          ref={swatch}
-          key={value}
-          type="color"
-          aria-label={`Pick ${prop}`}
-          defaultValue={normalizeColorToHex(value) ?? "#ffffff"}
-          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-        />
-      </span>
-      <ValueInput prop={prop} value={text} onCommit={onCommit} />
-    </span>
-  );
-}
-
 export function StyleField({ prop, value, onCommit }: { prop: string; value: string; onCommit: Commit }): React.JSX.Element {
   const label = <span className="wm-label">{toLabel(prop)}</span>;
 
@@ -191,8 +148,6 @@ export function StyleField({ prop, value, onCommit }: { prop: string; value: str
             <option key={c}>{c}</option>
           ))}
         </select>
-      ) : COLOR_PROPS.has(prop) ? (
-        <ColorInput prop={prop} value={value} onCommit={onCommit} />
       ) : (
         <ValueInput prop={prop} value={value} onCommit={onCommit} />
       )}

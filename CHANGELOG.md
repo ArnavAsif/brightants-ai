@@ -2,6 +2,12 @@
 
 All notable changes to Tweako are documented in this file.
 
+## [0.5.9] - 2026-12-24
+
+- Two modes only: Select and Deselect; the Preview and Client modes are gone
+- The Content tab shows only what fits the selected element: its own text, its image, or a background image for containers
+- New color picker with opacity, transparent, and linear and radial gradients
+
 ## [0.5.8] - 2026-12-24
 
 - Closing the panel now also turns the editor off in the page, however it is closed; moving the panel keeps it on

@@ -51,14 +51,11 @@ import {
   PanelBottom,
   PanelTop,
   PanelsTopLeft,
-  PenLine,
   Phone,
   Pilcrow,
   Pin,
-  Play,
   PlusSquare,
   Power,
-  Presentation,
   Quote,
   RectangleHorizontal,
   Redo2,
@@ -100,7 +97,6 @@ import type {
   DiagnosticsReport,
   EditOperation,
   ElementType,
-  FeedbackComment,
   PatchTransaction,
   ProjectRecord,
   RevisionRecord,
@@ -133,6 +129,7 @@ import {
 } from "./store.js";
 import { Card, EmptyState, Waves, type Tone } from "./Card.js";
 import { SpacingRow, StyleGrid } from "./fields.js";
+import { FillField } from "./FillPicker.js";
 import { ImageEditor } from "./ImageEditor.js";
 import { AiConsent, openSitePage } from "./AiConsent.js";
 import { AiSettings } from "./AiSettings.js";
@@ -242,15 +239,19 @@ const ANIMATIONS = [
 ] as const;
 
 const MODES = [
-  { id: "edit", label: "Edit", Icon: PenLine },
-  { id: "interact", label: "Interact", Icon: Hand },
-  { id: "preview", label: "Preview", Icon: Play },
-  { id: "client-meeting", label: "Client", Icon: Presentation },
+  { id: "edit", label: "toolbar.select", Icon: MousePointer2 },
+  { id: "interact", label: "toolbar.deselect", Icon: Hand },
 ] as const;
 
 type DesignTab = "content" | "style" | "layout" | "advanced";
 
 const MAX_LISTED_ISSUES = 20;
+
+/** Elements that draw something of their own: no text to style and no room for a background image. */
+const MEDIA_TAGS = new Set(
+  "img picture source video audio iframe canvas embed object br hr svg path g circle ellipse rect line polygon polyline use".split(" "),
+);
+const FORM_TAGS = new Set(["input", "textarea", "select", "option"]);
 
 export function App(): React.JSX.Element {
   const store = useSidePanelStore();
@@ -268,8 +269,6 @@ export function App(): React.JSX.Element {
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [revisions, setRevisions] = useState<RevisionRecord[]>([]);
   const [reportBusy, setReportBusy] = useState(false);
-  const [comments, setComments] = useState<FeedbackComment[]>([]);
-  const [newCommentText, setNewCommentText] = useState("");
   const [activeBreakpoint, setActiveBreakpoint] = useState<BreakpointName>("global");
   const [responsiveIssues, setResponsiveIssues] = useState<
     Array<{ selector: string; message: string }>
@@ -370,12 +369,7 @@ export function App(): React.JSX.Element {
 
   async function loadProjects(): Promise<void> {
     try {
-      const list = await persistence.listProjects();
-      setProjects(list);
-      if (list[0]) {
-        const cmts = await persistence.listComments(list[0].id);
-        setComments(cmts);
-      }
+      setProjects(await persistence.listProjects());
     } catch {
       // IndexedDB unavailable in restricted preview
     }
@@ -805,106 +799,6 @@ export function App(): React.JSX.Element {
     );
   }
 
-  // Dedicated Client Meeting Mode (Phase 14)
-  if (editor.mode === "client-meeting") {
-    return (
-      <div className="wm-app flex min-h-screen flex-col space-y-4 p-4 text-zinc-900 dark:text-zinc-100">
-        <header className="flex items-center justify-between">
-          <div>
-            <h1 className="text-base font-bold">{t(locale, "client.title")}</h1>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              {editor.title || editor.url}
-            </p>
-          </div>
-          <WmButton
-            size="xs"
-            onClick={() => sendExtensionMessage({ type: "SET_MODE", mode: "edit" })}
-          >
-            {t(locale, "client.exit")}
-          </WmButton>
-        </header>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <WmButton
-            variant={store.compareOriginal ? "primary" : "secondary"}
-            onClick={async () => {
-              store.setCompareOriginal(true);
-              await sendExtensionMessage({ type: "TOGGLE_COMPARE", showOriginal: true });
-            }}
-          >
-            {t(locale, "client.showOriginal")}
-          </WmButton>
-          <WmButton
-            variant={!store.compareOriginal ? "primary" : "secondary"}
-            onClick={async () => {
-              store.setCompareOriginal(false);
-              await sendExtensionMessage({ type: "TOGGLE_COMPARE", showOriginal: false });
-            }}
-          >
-            {t(locale, "client.showModified")}
-          </WmButton>
-          <WmButton variant="primary" onClick={saveCurrentRevision}>
-            {t(locale, "client.approve")}
-          </WmButton>
-        </div>
-
-        <section className="wm-card tone-violet space-y-3 p-3">
-          <h2 className="wm-heading">Client Feedback ({comments.length})</h2>
-          <div className="flex gap-2">
-            <input
-              value={newCommentText}
-              onChange={(e) => setNewCommentText(e.target.value)}
-              placeholder="Record client comment or approval note..."
-              className="wm-input"
-            />
-            <WmButton
-              variant="primary"
-              onClick={async () => {
-                if (!newCommentText.trim()) return;
-                const proj =
-                  projects[0] ??
-                  (await persistence.createProject({
-                    name: editor.title || "Client Site",
-                    url: editor.url || "https://example.com",
-                  }));
-                const created = await persistence.addComment({
-                  projectId: proj.id,
-                  pageUrl: editor.url,
-                  scope: editor.selected ? "element" : "page",
-                  targetSelector: editor.selected?.selector,
-                  author: "Client",
-                  body: newCommentText.trim(),
-                  status: "pending",
-                  annotations: [],
-                });
-                setComments((prev) => [...prev, created]);
-                setNewCommentText("");
-              }}
-            >
-              {t(locale, "client.addComment")}
-            </WmButton>
-          </div>
-          <div className="space-y-1.5">
-            {comments.map((c) => (
-              <div
-                key={c.id}
-                className="rounded-xl border border-(--line) bg-(--card) p-2.5 flex items-center justify-between"
-              >
-                <div>
-                  <div className="text-xs font-medium">{c.body}</div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    {c.author} · {c.scope} {c.targetSelector ? `(${c.targetSelector})` : ""}
-                  </div>
-                </div>
-                <WmBadge tone={c.status === "approved" ? "success" : "info"}>{c.status}</WmBadge>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-    );
-  }
-
   const tabs: Array<{ id: SidePanelTab; label: string; Icon: LucideIcon; tone: Tone }> = [
     {
       id: "properties",
@@ -935,6 +829,15 @@ export function App(): React.JSX.Element {
   ];
 
   const sel = editor.selected;
+  const isMedia = Boolean(sel && MEDIA_TAGS.has(sel.tagName));
+  // The style attribute first: while a page fades to a new color, the computed value is still on its way
+  const colors: Record<string, string> = {};
+  for (const prop of ["color", "background-color", "background-image"]) {
+    const inline = activeBreakpoint === "global" ? (sel?.inlineStyles[prop] ?? "") : "";
+    // Only the computed value says what var(--brand) or "inherit" comes to
+    const isPlain = /^(rgba?|linear-gradient|radial-gradient|url)\(|^(none|transparent)$/.test(inline) && !inline.includes("var(");
+    colors[prop] = (isPlain ? inline : sel?.computedStyles[prop]) ?? "";
+  }
   const agreedTo = (Object.keys(store.consents) as ConsentKind[]).filter((k) => store.consents[k] === CONSENT_VERSION);
   const noSelection = (
     <EmptyState
@@ -943,7 +846,14 @@ export function App(): React.JSX.Element {
       title={editor.enabled ? "Pick something to edit" : "Editor is off"}
       text={
         editor.enabled
-          ? t(locale, IS_POPUP ? "props.noSelectionPopup" : "props.noSelection")
+          ? t(
+              locale,
+              editor.mode === "interact"
+                ? "props.selectingOff"
+                : IS_POPUP
+                  ? "props.noSelectionPopup"
+                  : "props.noSelection",
+            )
           : "Press Start editing, then click any element on the page."
       }
     />
@@ -1036,6 +946,7 @@ export function App(): React.JSX.Element {
                       key={id}
                       type="button"
                       aria-pressed={editor.mode === id}
+                      title={t(locale, `${label}Hint`)}
                       onClick={async () => {
                         const r = await sendExtensionMessage<EditorRemoteState>({
                           type: "SET_MODE",
@@ -1045,7 +956,7 @@ export function App(): React.JSX.Element {
                       }}
                     >
                       <Icon className="h-3.5 w-3.5 max-[359px]:hidden" />
-                      {label}
+                      {t(locale, label)}
                     </button>
                   ))}
                 </div>
@@ -1283,91 +1194,136 @@ export function App(): React.JSX.Element {
                 <div className="wm-columns" key={designTab}>
                   {designTab === "content" && (
                     <>
-                      {sel.tagName !== "img" && (
+                      {sel.texts.length > 0 && (
                         <Card title="Text" Icon={Type} tone="blue" defaultOpen>
-                          <textarea
-                            rows={3}
-                            aria-label={t(locale, "props.content")}
-                            defaultValue={sel.textContent}
-                            key={`txt-${sel.editorId}-${sel.textContent}`}
-                            onBlur={(e) => {
-                              if (e.target.value !== sel.textContent) {
-                                applyOps(
+                          {sel.texts.map(({ editorId, index, text }, i) => (
+                            <textarea
+                              key={`${editorId}-${index}-${text}`}
+                              rows={text.length > 60 ? 3 : 1}
+                              aria-label={sel.texts.length > 1 ? `Text ${i + 1}` : "Text"}
+                              defaultValue={text}
+                              onBlur={(e) => {
+                                if (e.target.value === text) return;
+                                void applyOps(
                                   [
                                     {
                                       type: "setText",
-                                      target: "selected-element",
+                                      target: editorId,
                                       text: e.target.value,
+                                      textIndex: index,
                                       preserveNestedMarkup: true,
                                     },
                                   ],
                                   "Update element text",
                                 );
-                              }
-                            }}
-                            className="wm-input"
+                              }}
+                              className="wm-input"
+                            />
+                          ))}
+                        </Card>
+                      )}
+                      {sel.texts.length === 0 && sel.tagName !== "img" && (
+                        <p className="wm-muted wm-card tone-blue px-3 py-2.5">
+                          {isMedia || FORM_TAGS.has(sel.tagName)
+                            ? `A <${sel.tagName}> has no text to edit here. Its look is under Style and Layout.`
+                            : sel.childCount > 0
+                              ? "This is a container. To edit a text or picture inside it, click that on the page."
+                              : "This element is empty."}
+                        </p>
+                      )}
+                      {(sel.tagName === "img" || !(isMedia || FORM_TAGS.has(sel.tagName))) && (
+                        <Card
+                          key={sel.editorId}
+                          title={t(locale, sel.tagName === "img" ? "props.image" : "props.backgroundImage")}
+                          Icon={ImageIcon}
+                          tone="violet"
+                          defaultOpen={sel.texts.length === 0 || colors["background-image"]!.includes("url(")}
+                        >
+                          <ImageEditor
+                            sel={sel}
+                            pageUrl={editor.url}
+                            onReplace={(src, label) =>
+                              applyOps(
+                                [
+                                  {
+                                    type: "replaceImage",
+                                    target: sel.editorId,
+                                    src,
+                                    asBackground: sel.tagName !== "img",
+                                  },
+                                ],
+                                label,
+                              )
+                            }
+                            onAltChange={(alt) =>
+                              void applyOps(
+                                [
+                                  {
+                                    type: "setAttribute",
+                                    target: "selected-element",
+                                    attributes: { alt },
+                                  },
+                                ],
+                                "Update image alt",
+                              )
+                            }
+                            onRemove={() => setStyleProp("background-image", "none")}
                           />
                         </Card>
                       )}
-                      <Card
-                        title={t(locale, "props.image")}
-                        Icon={ImageIcon}
-                        tone="violet"
-                        defaultOpen
-                      >
-                        <ImageEditor
-                          key={sel.editorId}
-                          sel={sel}
-                          pageUrl={editor.url}
-                          onReplace={(src, label) =>
-                            applyOps([{ type: "replaceImage", target: sel.editorId, src }], label)
-                          }
-                          onAltChange={(alt) =>
-                            void applyOps(
-                              [
-                                {
-                                  type: "setAttribute",
-                                  target: "selected-element",
-                                  attributes: { alt },
-                                },
-                              ],
-                              "Update image alt",
-                            )
-                          }
-                        />
-                      </Card>
                     </>
                   )}
 
                   {designTab === "style" && (
                     <>
-                      <Card
-                        title={t(locale, "props.typography")}
-                        Icon={Type}
-                        tone="blue"
-                        defaultOpen
-                      >
-                        <StyleGrid
-                          props={[
-                            "font-family",
-                            "font-weight",
-                            "font-size",
-                            "line-height",
-                            "letter-spacing",
-                            "text-align",
-                          ]}
-                          styles={sel.computedStyles}
-                          onCommit={setStyleProp}
-                        />
-                      </Card>
+                      {!isMedia && (
+                        <Card
+                          title={t(locale, "props.typography")}
+                          Icon={Type}
+                          tone="blue"
+                          defaultOpen
+                        >
+                          <StyleGrid
+                            props={[
+                              "font-family",
+                              "font-weight",
+                              "font-size",
+                              "line-height",
+                              "letter-spacing",
+                              "text-align",
+                            ]}
+                            styles={sel.computedStyles}
+                            onCommit={setStyleProp}
+                          />
+                        </Card>
+                      )}
                       <Card
                         title={t(locale, "props.colors")}
                         Icon={Palette}
                         tone="pink"
                         defaultOpen
                       >
+                        {(!isMedia || sel.tagName === "svg") && (
+                          <FillField
+                            key={`text-${sel.editorId}`}
+                            label="Text color"
+                            kind="text"
+                            styles={colors}
+                            revision={`${editor.history.undoCount}/${editor.history.redoCount}`}
+                            onCommit={setStyles}
+                          />
+                        )}
+                        <FillField
+                          key={`fill-${sel.editorId}`}
+                          label="Background"
+                          kind="background"
+                          styles={colors}
+                          revision={`${editor.history.undoCount}/${editor.history.redoCount}`}
+                          onCommit={setStyles}
+                          onEditImage={isMedia ? undefined : () => setDesignTab("content")}
+                        />
                         <StyleGrid
-                          props={["color", "background-color", "background-image", "opacity"]}
+                          props={["opacity"]}
                           styles={sel.computedStyles}
                           onCommit={setStyleProp}
                         />

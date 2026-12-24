@@ -1,6 +1,6 @@
 # Tweako — Implementation Status
 
-- **Current Version**: `0.5.11` (verified development release candidate; bump to `1.0.0` after connecting production AI provider / database keys and completing manual Chrome Web Store review)
+- **Current Version**: `0.6.0` (verified development release candidate; bump to `1.0.0` after connecting production AI provider / database keys and completing manual Chrome Web Store review)
 - **Last Verified**: `2026-12-21` for the table below. For 0.5.0 see [docs/TEST_REPORT.md](./docs/TEST_REPORT.md)
 
 | Phase | Feature Area | Status | Implementation Files | Test Coverage | Validation Results | Known Limitations | Remaining Work |

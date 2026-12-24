@@ -20,7 +20,7 @@ export function SliderField({
   step?: number;
   unit?: string;
   onTry?: (value: number) => void;
-  onCommit: (value: number) => void | Promise<void>;
+  onCommit: (value: number) => void | Promise<unknown>;
 }): React.JSX.Element {
   const [draft, setDraft] = useState<number | null>(null);
   const latest = useRef<number | null>(null);
@@ -69,6 +69,10 @@ export function SliderField({
             value={`${shown}${unit}`}
             label={`${label} value`}
             className="px-1! text-center"
+            onTry={(text) => {
+              const number = Number.parseFloat(text);
+              if (Number.isFinite(number)) onTry?.(Math.max(min, number));
+            }}
             onCommit={(text) => {
               const number = Number.parseFloat(text);
               if (!Number.isFinite(number)) return false;

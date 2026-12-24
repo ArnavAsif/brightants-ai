@@ -36,6 +36,8 @@ const ALIGNMENTS = [
   { value: "justify", Icon: AlignJustify },
 ];
 
+/** A bare number means something of its own here; everywhere else it is a size. */
+const PLAIN_NUMBER_PROPS = new Set(["opacity", "line-height", "z-index"]);
 /** Without a unit these are ratios, so one step is a tenth. */
 const RATIO_PROPS = new Set(["opacity", "line-height"]);
 const NUMBER = /^(-?\d*\.?\d+)([a-z%]*)$/;
@@ -48,6 +50,12 @@ function toLabel(prop: string): string {
 
 type Commit = (prop: string, value: string) => void;
 
+/** Typing 40 over 80px means 40px. */
+function withUnit(prop: string, text: string, value: string): string {
+  const unit = NUMBER.exec(value)?.[2] || (PLAIN_NUMBER_PROPS.has(prop) ? "" : "px");
+  return Number(text) && NUMBER.exec(text)?.[2] === "" ? `${text}${unit}` : text;
+}
+
 /**
  * Commits on Enter or blur, and only when the value really changed.
  * Numbers also step with the arrow keys (Shift for 10); a run of steps commits once.
@@ -56,26 +64,37 @@ function ValueInput({
   prop,
   value,
   compact,
+  onTry,
   onCommit,
 }: {
   prop: string;
   value: string;
   compact?: boolean;
+  onTry?: Commit;
   onCommit: Commit;
 }): React.JSX.Element {
   const input = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const typing = useRef(false);
 
   useEffect(() => {
-    if (input.current && !timer.current) input.current.value = value;
+    if (input.current && !timer.current && !typing.current) input.current.value = value;
   }, [value]);
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
 
   const commit = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
-    const next = input.current?.value.trim() ?? value;
+    typing.current = false;
+    if (!input.current) return;
+    const next = withUnit(prop, input.current.value.trim(), value);
+    input.current.value = next;
     if (next !== value) onCommit(prop, next);
+  };
+  const show = (text: string) => {
+    const next = withUnit(prop, text.trim(), value);
+    // Halfway through a word the page keeps the last thing that made sense
+    if (next && CSS.supports(prop, next)) onTry?.(prop, next);
   };
   const step = (amount: number) => {
     const el = input.current;
@@ -83,6 +102,7 @@ function ValueInput({
     if (!match) return;
     const size = !match[2] && RATIO_PROPS.has(prop) ? 0.1 : 1;
     el.value = `${Number((Number(match[1]) + amount * size).toFixed(2))}${match[2]}`;
+    show(el.value);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(commit, 300);
   };
@@ -94,6 +114,10 @@ function ValueInput({
         defaultValue={value}
         title={value}
         className={`wm-input ${compact ? "px-1! text-center" : ""}`}
+        onInput={(e) => {
+          typing.current = true;
+          show(e.currentTarget.value);
+        }}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === "Enter") commit();
@@ -129,7 +153,13 @@ function ValueInput({
   );
 }
 
-export function StyleField({ prop, value, onCommit }: { prop: string; value: string; onCommit: Commit }): React.JSX.Element {
+interface FieldProps {
+  /** Shows a value on the page while it is being typed. */
+  onTry?: Commit;
+  onCommit: Commit;
+}
+
+export function StyleField({ prop, value, onTry, onCommit }: FieldProps & { prop: string; value: string }): React.JSX.Element {
   const label = <span className="wm-label">{toLabel(prop)}</span>;
 
   if (prop === "text-align") {
@@ -170,7 +200,7 @@ export function StyleField({ prop, value, onCommit }: { prop: string; value: str
           ))}
         </select>
       ) : (
-        <ValueInput prop={prop} value={value} onCommit={onCommit} />
+        <ValueInput prop={prop} value={value} onTry={onTry} onCommit={onCommit} />
       )}
     </label>
   );
@@ -179,16 +209,16 @@ export function StyleField({ prop, value, onCommit }: { prop: string; value: str
 export function StyleGrid({
   props,
   styles,
+  onTry,
   onCommit,
-}: {
+}: FieldProps & {
   props: readonly string[];
   styles: Record<string, string>;
-  onCommit: Commit;
 }): React.JSX.Element {
   return (
     <div className="grid grid-cols-2 gap-2.5">
       {props.map((prop) => (
-        <StyleField key={prop} prop={prop} value={styles[prop] ?? ""} onCommit={onCommit} />
+        <StyleField key={prop} prop={prop} value={styles[prop] ?? ""} onTry={onTry} onCommit={onCommit} />
       ))}
     </div>
   );
@@ -200,13 +230,17 @@ const SIDES = ["top", "right", "bottom", "left"] as const;
 export function SpacingRow({
   name,
   styles,
+  onTry,
   onCommit,
 }: {
   name: "padding" | "margin";
   styles: Record<string, string>;
+  onTry: (properties: Record<string, string>) => void;
   onCommit: (properties: Record<string, string>) => void;
 }): React.JSX.Element {
   const [linked, setLinked] = useState(false);
+  const sides = (prop: string, value: string) =>
+    linked ? Object.fromEntries(SIDES.map((s) => [`${name}-${s}`, value])) : { [prop]: value };
   return (
     <div role="group" aria-label={toLabel(name)} className="space-y-1.5">
       <div className="flex items-center justify-between">
@@ -223,14 +257,49 @@ export function SpacingRow({
               compact
               prop={`${name}-${side}`}
               value={styles[`${name}-${side}`] ?? ""}
-              onCommit={(prop, value) =>
-                onCommit(linked ? Object.fromEntries(SIDES.map((s) => [`${name}-${s}`, value])) : { [prop]: value })
-              }
+              onTry={(prop, value) => onTry(sides(prop, value))}
+              onCommit={(prop, value) => onCommit(sides(prop, value))}
             />
             <span className="block text-[10px] text-zinc-500 dark:text-zinc-400">{toLabel(side)}</span>
           </label>
         ))}
       </div>
     </div>
+  );
+}
+
+/** One piece of text of an element, shown on the page while it is typed and saved when the box is left. */
+export function TextBox({
+  text,
+  label,
+  onTry,
+  onCommit,
+}: {
+  text: string;
+  label: string;
+  onTry: (text: string) => void;
+  onCommit: (text: string) => void;
+}): React.JSX.Element {
+  const box = useRef<HTMLTextAreaElement>(null);
+  const typing = useRef(false);
+  useEffect(() => {
+    if (box.current && !typing.current) box.current.value = text;
+  }, [text]);
+  return (
+    <textarea
+      ref={box}
+      rows={text.length > 60 ? 3 : 1}
+      aria-label={label}
+      defaultValue={text}
+      onInput={(e) => {
+        typing.current = true;
+        onTry(e.currentTarget.value);
+      }}
+      onBlur={(e) => {
+        typing.current = false;
+        if (e.target.value !== text) onCommit(e.target.value);
+      }}
+      className="wm-input"
+    />
   );
 }

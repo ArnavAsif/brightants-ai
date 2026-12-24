@@ -19,7 +19,6 @@ export type SidePanelTab =
   | "layers"
   | "properties"
   | "ai"
-  | "components"
   | "animate"
   | "responsive"
   | "revisions"
@@ -44,6 +43,8 @@ export interface EditorRemoteState {
   multiSelectedCount: number;
   fonts: { page: string[]; blocked: string[] };
   history: { undoCount: number; redoCount: number; transactions: PatchTransaction[] };
+  /** What the user or the AI put on the page and is still there, newest first. */
+  added: Array<{ editorId: string; kind: string; text: string }>;
   hasPendingPreview: boolean;
   conflicts: Array<{ operationId: string; selector: string; reason: string }>;
 }
@@ -160,6 +161,7 @@ const NO_EDITOR: EditorRemoteState = {
   multiSelectedCount: 0,
   fonts: { page: [], blocked: [] },
   history: { undoCount: 0, redoCount: 0, transactions: [] },
+  added: [],
   hasPendingPreview: false,
   conflicts: [],
 };

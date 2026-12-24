@@ -285,6 +285,8 @@ export const OperationRecordSchema = z.object({
   target: ElementTargetRefSchema,
   resolvedSelector: z.string().optional(),
   resolvedEditorId: z.string().optional(),
+  /** What a person would call the element, as it was before the change: Heading “Hello”. */
+  targetName: z.string().optional(),
   targetConfidence: z.number().min(0).max(1).optional(),
   operation: EditOperationSchema,
   originalState: z.record(z.string(), z.unknown()).optional(),

@@ -24,6 +24,13 @@ export interface ChangeReport {
   url: string;
   createdAt: number;
   areas: (ReportArea & { before?: string; after?: string })[];
+  asked: AskedOfAi[];
+}
+
+/** One request to the AI that is still part of the page. */
+export interface AskedOfAi {
+  prompt: string;
+  answer: string;
 }
 
 export interface CaptureStart {
@@ -31,6 +38,7 @@ export interface CaptureStart {
   url: string;
   pixelRatio: number;
   areas: ReportArea[];
+  asked: AskedOfAi[];
   rects: (Rect | null)[];
 }
 
@@ -153,6 +161,9 @@ export class ChangeReportCapture {
         title: nameElement(area),
         changes: list.map(({ name, items }) => ({ name, items })),
       })),
+      asked: this.engine.history
+        .getTransactions()
+        .flatMap(({ aiPrompt, label }) => (aiPrompt ? [{ prompt: aiPrompt, answer: label }] : [])),
       rects: this.areas.map(measure),
     };
   }

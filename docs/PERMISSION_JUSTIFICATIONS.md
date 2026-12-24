@@ -1,6 +1,6 @@
 # Permission justifications
 
-Taken from `apps/extension/.output/chrome-mv3/manifest.json` (v0.5.4). The quoted texts can be pasted into the dashboard.
+Taken from `apps/extension/.output/chrome-mv3/manifest.json` (checked for v0.6.0). The quoted texts can be pasted into the dashboard.
 
 | Permission | Text for the dashboard |
 | --- | --- |

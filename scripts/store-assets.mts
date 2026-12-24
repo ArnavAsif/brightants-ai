@@ -50,8 +50,9 @@ const shot = async (name: string) => {
   shots.push({ name, parts: parts.map((png) => `data:image/png;base64,${png.toString("base64")}`) });
 };
 await shot("screenshot-1-edit-by-hand");
-await nav(win, "Add");
+await win.getByRole("button", { name: "Add something new" }).click();
 await shot("screenshot-2-add-elements");
+await win.getByRole("button", { name: "Back", exact: true }).click();
 await nav(win, "Settings");
 await win.getByRole("button", { name: "Free", exact: true }).click();
 await win.getByLabel("Search models").evaluate((e: Element) => e.scrollIntoView({ block: "start" }));

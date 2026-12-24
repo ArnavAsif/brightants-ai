@@ -2,7 +2,7 @@
 
 **AI-based UI experimentation.** Made by BrightAnts.
 
-**Current Version**: `0.5.11`
+**Current Version**: `0.6.0`
 
 Tweako is a Chrome extension for trying out design changes on any web page, in your own browser: by hand, or by describing them to an AI model you connect with your own API key. Changes can be exported as code. The real website is never changed.
 
@@ -36,6 +36,10 @@ This updates every version number and adds a row here and in [CHANGELOG.md](./CH
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 0.6.0 | 2026-12-24 | The version for the Chrome Web Store, with everything from 0.5.5 to 0.5.14 |
+| 0.5.14 | 2026-12-24 | A picked SVG, image or background image can be downloaded from Content |
+| 0.5.13 | 2026-12-24 | History is short and in plain words: newest first, five at a time with See more, details after a press; A change made by the AI keeps what you asked for, in the history and, if you want, in the change report |
+| 0.5.12 | 2026-12-24 | What you type shows on the page while you type, and a number needs no unit; Small floating pictures and badges that let the mouse through can be picked; Add is now part of Design: new things take over the look of the page, are ready to edit, and can be removed with one press; "Nudge" is now "Move a little" |
 | 0.5.11 | 2026-12-24 | The popup is gone: the toolbar icon opens the panel on the right straight away; left, under the page and separate window are still there; The eye button now says what it does: see the page before your edits |
 | 0.5.10 | 2026-12-24 | Layout, border and effects in plain words: move, align, swap, size and arrange with buttons and sliders that show their effect live; the CSS values moved to Advanced; Font list with this page's fonts, common fonts and Google Fonts, or any name you type; SVG icons: change colors, line thickness and size; The AI tab says when no AI is connected, and how to connect one |
 | 0.5.9 | 2026-12-24 | Two modes only: Select and Deselect; the Preview and Client modes are gone; The Content tab shows only what fits the selected element: its own text, its image, or a background image for containers; New color picker with opacity, transparent, and linear and radial gradients |

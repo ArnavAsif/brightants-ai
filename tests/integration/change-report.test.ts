@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { PatchEngine, summarizeChanges } from "@webmorph/patch-engine";
+import { describeTransaction, PatchEngine, summarizeChanges } from "@webmorph/patch-engine";
 import type { EditOperation } from "@webmorph/shared-schema";
 
 let engine: PatchEngine;
@@ -72,5 +72,31 @@ describe("change report", () => {
   it("names phone-only styles by their screen", () => {
     edit({ type: "addResponsiveRule", target: "h1", breakpoint: "mobile-390", properties: { "font-size": "20px" } });
     expect(summary()[0]?.items).toEqual([{ label: "Font size on phone (390px)", after: "20px" }]);
+  });
+
+  it("tells every step of the history in plain words, and keeps what the AI was asked", () => {
+    const line = (...operations: EditOperation[]) => {
+      const { title, where, details } = describeTransaction(engine.executeTransaction(operations, { label: "raw", source: "manual" }));
+      return [title, where, ...details.flatMap((d) => d.items.map((i) => i.after ?? i.note))];
+    };
+    expect(line(style("h1", { "font-size": "40px" }))).toEqual(["Font size", "Heading “Hello”", "40px"]);
+    expect(line(style("h1", { color: "rgb(255, 0, 0)", "box-shadow": "0 0 4px red" }))).toEqual([
+      "Text color and box shadow", "Heading “Hello”", "#ff0000", "Updated",
+    ]);
+    expect(line({ type: "setText", target: "h1", text: "Bye", preserveNestedMarkup: true })).toEqual(["Text", "Heading “Hello”", "Bye"]);
+    expect(line({ type: "insertElement", target: "h1", position: "after", elementType: "button", attributes: {}, styles: {} })).toEqual([
+      "Added: Button", "next to Heading “Bye”", "Added",
+    ]);
+    expect(line({ type: "removeElement", target: "#p", softHide: false })[0]).toBe("Deleted");
+
+    const ai = engine.executeTransaction([style("#a", { color: "red" }), style("#b", { color: "red" })], {
+      label: "Made the list red",
+      source: "ai",
+      aiPrompt: "make the list red",
+      previewOnly: true,
+    });
+    engine.commitPreview();
+    expect(engine.history.getTransactions().at(-1)?.aiPrompt).toBe("make the list red");
+    expect(describeTransaction(ai)).toMatchObject({ title: "Made the list red", where: "2 elements" });
   });
 });

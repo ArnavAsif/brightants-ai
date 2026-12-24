@@ -13,6 +13,9 @@ import {
   inspectElement,
   navigateRelativeElement,
   pickDeepestElementAtPoint,
+  pictureFileName,
+  pictureUrls,
+  toSvgFile,
 } from "@webmorph/dom-engine";
 import { computeResizeStyles } from "@webmorph/layout-engine";
 import { FONT_FAILED_EVENT, PatchEngine } from "@webmorph/patch-engine";
@@ -106,8 +109,11 @@ export default defineContentScript({
     /** What a slider is showing before it is let go. A stylesheet, so the element's own styles stay as they are. */
     let trialSheet: HTMLStyleElement | null = null;
     let trialElement: Element | null = null;
+    let endTextTrial: (() => void) | null = null;
 
     function endTrial(): void {
+      endTextTrial?.();
+      endTextTrial = null;
       trialSheet?.remove();
       trialElement?.removeAttribute("data-webmorph-trial");
       trialSheet = trialElement = null;
@@ -128,6 +134,21 @@ export default defineContentScript({
       trialSheet.textContent = `[data-webmorph-trial] { ${rules}; transition: none !important }`;
     }
 
+    /** What was put on the page by these edits and is still there, newest first. */
+    function getAdded(transactions: PatchTransaction[]): Array<{ editorId: string; kind: string; text: string }> {
+      return transactions
+        .flatMap((tx) => tx.operations)
+        .flatMap(({ operation: op, status, proposedState }) => {
+          if (status !== "applied" || (op.type !== "insertElement" && op.type !== "insertSection")) return [];
+          const editorId = String(proposedState?.["editorId"] ?? "");
+          const el = registry.getById(editorId);
+          if (!el) return [];
+          const kind = op.type === "insertSection" ? op.sectionType : (op.elementType ?? el.tagName.toLowerCase());
+          return [{ editorId, kind, text: (el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 60) }];
+        })
+        .reverse();
+    }
+
     function getEditorStatePayload() {
       // A page that fades its changes would otherwise report the value from before the edit
       for (const animation of selectedElement?.getAnimations({ subtree: true }) ?? []) {
@@ -146,6 +167,7 @@ export default defineContentScript({
         multiSelectedCount: multiSelectedElements.length,
         fonts: { page: getPageFonts(), blocked: [...blockedFonts] },
         history: patchEngine.history.getStateSummary(),
+        added: getAdded(patchEngine.history.getTransactions()),
         hasPendingPreview: patchEngine.hasPendingPreview(),
         responsiveRules: patchEngine.responsiveEngine.getRules(),
         conflicts: patchEngine.reconciler.getPausedConflicts(),
@@ -531,6 +553,12 @@ export default defineContentScript({
       emitStateUpdate();
     }
 
+    function selectElement(el: Element | null): void {
+      selectedElement = el;
+      multiSelectedElements = el ? [el] : [];
+      patchEngine.setSelection(el);
+    }
+
     function onDblClick(e: MouseEvent): void {
       if (!enabled || mode !== "edit") return;
       if (e.target instanceof Element && isExtensionElement(e.target)) return;
@@ -540,6 +568,9 @@ export default defineContentScript({
         startInlineTextEdit();
       }
     }
+
+    const isTypingIn = (target?: EventTarget): boolean =>
+      target instanceof HTMLElement && (target.isContentEditable || target.matches("input, textarea, select"));
 
     function onKeyDown(e: KeyboardEvent): void {
       if (!enabled || inlineEditingEl) return;
@@ -558,6 +589,14 @@ export default defineContentScript({
       } else if (e.key === "Escape") {
         selectedElement = null;
         patchEngine.setSelection(null);
+        scheduleOverlaySync();
+        emitStateUpdate();
+      } else if (e.key === "Delete" && mode === "edit" && selectedElement?.isConnected && !isTypingIn(e.composedPath()[0])) {
+        e.preventDefault();
+        patchEngine.executeTransaction(
+          [{ type: "removeElement", target: "selected-element", softHide: false }],
+          { label: "Delete element", source: "manual" },
+        );
         scheduleOverlaySync();
         emitStateUpdate();
       } else if (mode === "edit" && selectedElement) {
@@ -581,9 +620,7 @@ export default defineContentScript({
       if (!selectedElement) return;
       const next = navigateRelativeElement(selectedElement, dir);
       if (next) {
-        selectedElement = next;
-        multiSelectedElements = [next];
-        patchEngine.setSelection(next);
+        selectElement(next);
         scheduleOverlaySync();
         emitStateUpdate();
       }
@@ -664,6 +701,39 @@ export default defineContentScript({
       emitStateUpdate();
     }
 
+    async function getPictureFile(): Promise<{ name: string; dataUrl?: string; url?: string }> {
+      const el = selectedElement;
+      if (!el?.isConnected) throw new Error("Pick a picture or an icon on the page first.");
+      const read = (blob: Blob) =>
+        new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(new Error("This picture could not be read."));
+          reader.readAsDataURL(blob);
+        });
+      if (el.closest("svg")) {
+        const type = "image/svg+xml";
+        return { name: pictureFileName(el, type), dataUrl: await read(new Blob([toSvgFile(el)], { type })) };
+      }
+      const urls = pictureUrls(el);
+      if (urls.length === 0) throw new Error("There is no picture here to download.");
+      for (const url of urls) {
+        try {
+          // Not from the cache: the copy there was not asked for in a way that lets it be read
+          const res = await fetch(url, { cache: "reload" });
+          const blob = await res.blob();
+          // Chrome passes on at most 64 MB, and the text form of a file is a third bigger
+          if (!res.ok || !blob.type.startsWith("image/") || blob.size > 45_000_000) continue;
+          return { name: pictureFileName(el, blob.type, url), dataUrl: await read(blob) };
+        } catch {
+          // Another website that does not allow it; the next address may be this site's own
+        }
+      }
+      const url = urls.at(-1)!;
+      if (!/^https?:/.test(url)) throw new Error("This picture could not be downloaded.");
+      return { name: "", url };
+    }
+
     // Every panel holds a port to its page, so the page notices however the panel is closed
     const panels = new Set<chrome.runtime.Port>();
     chrome.runtime.onConnect.addListener((port) => {
@@ -713,6 +783,12 @@ export default defineContentScript({
         switch (msg.type) {
           case "TRY_STYLES":
             tryStyles(enabled ? msg.properties : null);
+            scheduleOverlaySync();
+            sendResponse({ ok: true });
+            return false;
+
+          case "TRY_TEXT":
+            if (enabled) endTextTrial = patchEngine.tryText(msg.editorId, msg.index, msg.text);
             scheduleOverlaySync();
             sendResponse({ ok: true });
             return false;
@@ -782,6 +858,12 @@ export default defineContentScript({
               previewOnly: msg.previewOnly,
             });
             diagnostics.recordMetric("lastPatchMs", performance.now() - t0);
+            const added = msg.source === "manual" && tx.status === "committed" ? getAdded([tx])[0] : undefined;
+            const addedEl = added && registry.getById(added.editorId);
+            if (addedEl) {
+              selectElement(addedEl);
+              addedEl.scrollIntoView({ block: "center", behavior: "smooth" });
+            }
             scheduleOverlaySync();
             sendResponse({ ok: tx.status === "committed", data: { transaction: tx, state: getEditorStatePayload() } });
             return false;
@@ -800,8 +882,9 @@ export default defineContentScript({
 
           case "PREVIEW_AI_PLAN": {
             const tx = patchEngine.executeTransaction(msg.plan.operations, {
-              label: `Preview: ${msg.plan.summary}`,
+              label: msg.plan.summary,
               source: "ai",
+              aiPrompt: msg.prompt,
               previewOnly: true,
               atomic: false,
             });
@@ -965,6 +1048,17 @@ export default defineContentScript({
             sendResponse({ ok: true, data: report });
             return false;
           }
+
+          case "GET_PICTURE_FILE":
+            getPictureFile()
+              .then((data) => sendResponse({ ok: true, data }))
+              .catch((err) =>
+                sendResponse({
+                  ok: false,
+                  error: createActionableError("VALIDATION_ERROR", err instanceof Error ? err.message : String(err)),
+                }),
+              );
+            return true;
 
           case "EXPORT_CHANGES": {
             const artifact = exportChanges({

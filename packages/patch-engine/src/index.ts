@@ -17,8 +17,10 @@ import { ResponsiveEngine } from "@webmorph/responsive-engine";
 import { AnimationEngine } from "@webmorph/animation-engine";
 import { HistoryEngine } from "@webmorph/history-engine";
 import { createId, firstFamily, googleFontUrl } from "@webmorph/utils";
+import { nameElement } from "./change-report.js";
 import { buildSafeIconSvg } from "./icons.js";
-import { buildElementHtml, buildSectionHtml } from "./templates.js";
+import { readPageLook } from "./page-look.js";
+import { buildElementHtml, buildSectionHtml, resolveDesignTokens, type DesignTokens } from "./templates.js";
 import { DynamicDomReconciler, type ConflictNotice } from "./reconciler.js";
 
 export * from "./icons.js";
@@ -77,16 +79,22 @@ function loadFont(doc: Document, properties: Record<string, string>): void {
   doc.head.append(link);
 }
 
-/** Replaces one of an element's own pieces of text, counted without the blank ones, and keeps the spaces around it. */
-function setTextPiece(el: Element, index: number, text: string): void {
+/**
+ * Replaces one of an element's own pieces of text, counted without the blank ones, and keeps the spaces around it.
+ * Returns what puts the old text back.
+ */
+function setTextPiece(el: Element, index: number, text: string): () => void {
   const pieces = Array.from(el.childNodes).filter((n) => n.nodeType === 3 && (n.textContent ?? "").trim());
   const piece = pieces[index];
   if (!piece) {
-    el.append(text);
-    return;
+    const added = el.ownerDocument.createTextNode(text);
+    el.append(added);
+    return () => added.remove();
   }
+  const previous = piece.textContent;
   const [, before = "", after = ""] = /^(\s*)[^]*?(\s*)$/.exec(piece.textContent ?? "") ?? [];
   piece.textContent = `${before}${text}${after}`;
+  return () => void (piece.textContent = previous);
 }
 
 export function setTextPreservingNestedMarkup(el: Element, newText: string): { previousText: string } {
@@ -161,6 +169,27 @@ function insertNodeAtPosition(
     }
   }
 }
+
+/**
+ * Nothing can go into an image or a field, and nothing but drawing into an SVG: the new element comes after it then.
+ * Next to a word in a button, a link or a heading means next to that button, link or heading.
+ */
+function placeFor(el: Element, wanted: InsertPosition): { anchor: Element; position: InsertPosition } {
+  const drawing = el.closest("svg");
+  const isClosed = drawing || /^(img|input|textarea|select|video|audio|iframe|canvas|br|hr|picture)$/i.test(el.tagName);
+  const position = isClosed && wanted.startsWith("inside") ? "after" : wanted;
+  let anchor = drawing ?? el;
+  while (position === "before" || position === "after") {
+    const whole = anchor.parentElement?.closest("a, button, p, h1, h2, h3, h4, h5, h6, label, summary");
+    // A link around a whole card is a place of its own, not a line of text
+    if (!whole || whole.querySelector("p, h1, h2, h3, h4, h5, h6, div")) break;
+    anchor = whole;
+  }
+  return { anchor, position };
+}
+
+const parentOf = (anchor: Element, position: InsertPosition): Element =>
+  position === "before" || position === "after" ? (anchor.parentElement ?? anchor) : anchor;
 
 export class PatchEngine {
   readonly doc: Document;
@@ -274,6 +303,7 @@ export class PatchEngine {
         }
 
         try {
+          const targetName = nameElement(resolved.element);
           const applied = this.applySingleOperation(opId, resolved.element, op);
           if (!applied.ok || !applied.handle) {
             hasFailure = true;
@@ -301,6 +331,7 @@ export class PatchEngine {
             target: op.target,
             resolvedSelector: resolved.result.matchedSelector,
             resolvedEditorId: resolved.result.matchedEditorId,
+            targetName,
             targetConfidence: resolved.result.confidence,
             operation: op,
             originalState: applied.originalState,
@@ -429,6 +460,23 @@ export class PatchEngine {
     this.rejectPreview();
     this.reconciler.stop();
     this.animationEngine.destroy(this.doc);
+  }
+
+  /** Shows a text while it is being typed, without saving it. Returns what takes it off again. */
+  tryText(editorId: string, index: number, text: string): () => void {
+    const el = this.registry.getById(editorId);
+    if (!el) return () => {};
+    const restore = setTextPiece(el, index, text);
+    // It would put an earlier edit of this text back under the hands of the typist
+    this.reconciler.suspended = true;
+    return () => {
+      restore();
+      this.reconciler.suspended = false;
+    };
+  }
+
+  private tokensNear(el: Element): DesignTokens {
+    return resolveDesignTokens(this.designSystemProvider?.(), readPageLook(el));
   }
 
   private applySingleOperation(
@@ -613,7 +661,7 @@ export class PatchEngine {
       }
 
       case "insertElement": {
-        const profile = this.designSystemProvider?.() ?? null;
+        const { anchor, position } = placeFor(el, op.position);
         let createdEl: Element | null;
         let attachBehavior: "accordion" | "tabs" | undefined;
 
@@ -622,7 +670,7 @@ export class PatchEngine {
           tpl.innerHTML = sanitizeHtml(op.html).html;
           createdEl = tpl.content.firstElementChild;
         } else if (op.elementType) {
-          const built = buildElementHtml(op.elementType, op.text, profile);
+          const built = buildElementHtml(op.elementType, op.text, this.tokensNear(parentOf(anchor, position)));
           attachBehavior = built.attachBehavior;
           const tpl = this.doc.createElement("template");
           tpl.innerHTML = sanitizeHtml(built.html).html;
@@ -635,12 +683,8 @@ export class PatchEngine {
 
         if (!createdEl) return { ok: false, error: "Unable to create element from specification" };
 
-        const parentCandidate =
-          op.position === "before" || op.position === "after" ? el.parentElement : el;
-        if (parentCandidate) {
-          const nesting = validateHtmlNesting(parentCandidate.tagName, createdEl.tagName);
-          if (!nesting.valid) return { ok: false, error: nesting.reason };
-        }
+        const nesting = validateHtmlNesting(parentOf(anchor, position).tagName, createdEl.tagName);
+        if (!nesting.valid) return { ok: false, error: nesting.reason };
 
         for (const [k, v] of Object.entries(op.attributes)) {
           createdEl.setAttribute(k, v);
@@ -652,7 +696,7 @@ export class PatchEngine {
           this.registry.registerExplicitId(createdEl, op.editorId);
         }
 
-        const placed = insertNodeAtPosition(el, createdEl, op.position);
+        const placed = insertNodeAtPosition(anchor, createdEl, position);
         if (!placed.ok) return { ok: false, error: placed.error };
 
         let behaviorCleanup: (() => void) | null = null;
@@ -675,7 +719,7 @@ export class PatchEngine {
               insertedNode.remove();
             },
             redo: () => {
-              insertNodeAtPosition(el, insertedNode, op.position);
+              insertNodeAtPosition(anchor, insertedNode, position);
               if (attachBehavior) {
                 behaviorCleanup = this.animationEngine.attachBundledBehavior(insertedNode, attachBehavior);
               }
@@ -685,7 +729,14 @@ export class PatchEngine {
       }
 
       case "insertSection": {
-        const profile = op.matchDesignSystem ? (this.designSystemProvider?.() ?? null) : null;
+        // Next to a card or a small part still means next to the whole section it is in
+        let section = el;
+        while (op.target === "selected-section" && (op.position === "before" || op.position === "after")) {
+          const around = section.parentElement?.closest("section, header, footer");
+          if (!around) break;
+          section = around;
+        }
+        const { anchor, position } = placeFor(section, op.position);
         const built = op.html
           ? { html: sanitizeHtml(op.html).html, attachBehavior: undefined, requiresBackend: op.isVisualMockup }
           : buildSectionHtml(
@@ -696,7 +747,7 @@ export class PatchEngine {
                 isVisualMockup: op.isVisualMockup,
                 backendNote: op.backendNote,
               },
-              profile,
+              op.matchDesignSystem ? this.tokensNear(anchor) : undefined,
             );
 
         const tpl = this.doc.createElement("template");
@@ -704,7 +755,7 @@ export class PatchEngine {
         const sectionEl = tpl.content.firstElementChild;
         if (!sectionEl) return { ok: false, error: "Failed to build section element" };
 
-        const placed = insertNodeAtPosition(el, sectionEl, op.position);
+        const placed = insertNodeAtPosition(anchor, sectionEl, position);
         if (!placed.ok) return { ok: false, error: placed.error };
 
         let behaviorCleanup: (() => void) | null = null;
@@ -726,7 +777,7 @@ export class PatchEngine {
               sectionEl.remove();
             },
             redo: () => {
-              insertNodeAtPosition(el, sectionEl, op.position);
+              insertNodeAtPosition(anchor, sectionEl, position);
               if (built.attachBehavior) {
                 behaviorCleanup = this.animationEngine.attachBundledBehavior(sectionEl, built.attachBehavior);
               }

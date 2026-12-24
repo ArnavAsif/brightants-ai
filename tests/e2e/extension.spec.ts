@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import { expect, test } from "@playwright/test";
 import { launch, serveSite, type Browser, type Site } from "./harness.js";
 
@@ -559,4 +562,235 @@ test("device preview and the change report work without access to all websites",
   await panel.close();
   // Chrome's debugging bar must not stay behind
   await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeGreaterThan(1000);
+});
+
+test("what is typed shows at once, a number needs no unit, and it is one step in the history", async () => {
+  const page = await browser.context.newPage();
+  await page.goto(site.url);
+  const panel = await browser.openPanel(page);
+  await panel.getByTitle("Activate Editor").click();
+  await expect(panel.getByRole("button", { name: "Deactivate" })).toBeVisible();
+  const title = page.locator("#hero-title");
+  const size = () => title.evaluate((el) => getComputedStyle(el).fontSize);
+  const before = await size();
+  await title.click();
+
+  await panel.getByRole("tab", { name: "Style" }).click();
+  const field = panel.getByLabel("Font size");
+  await field.fill("");
+  await field.pressSequentially("61");
+  await expect.poll(size).toBe("61px");
+  expect(await title.evaluate((el) => (el as HTMLElement).style.fontSize)).toBe("");
+  await field.blur();
+  await expect.poll(() => title.evaluate((el) => (el as HTMLElement).style.fontSize)).toBe("61px");
+  await expect(field).toHaveValue("61px");
+  await panel.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(size).toBe(before);
+  // Typing something and taking it back leaves nothing behind
+  await field.fill("90px");
+  await expect.poll(size).toBe("90px");
+  await field.fill(before);
+  await field.blur();
+  await expect(page.locator("[data-webmorph-trial]")).toHaveCount(0);
+
+  await panel.getByRole("tab", { name: "Content" }).click();
+  const text = panel.getByRole("textbox", { name: "Text", exact: true });
+  await text.fill("");
+  await text.pressSequentially("Hello there");
+  await expect(title).toHaveText("Hello there");
+  await expect(text).toBeFocused();
+  await text.blur();
+  await expect(panel.getByRole("button", { name: "Undo" })).toBeEnabled();
+  await expect(title).toHaveText("Hello there");
+  await panel.getByRole("button", { name: "Undo" }).click();
+  await expect(title).toHaveText("Ship Client Website Revisions Live");
+  await expect(text).toHaveValue("Ship Client Website Revisions Live");
+});
+
+test("floating pictures and badges the mouse falls through can be picked, glows and covers cannot", async () => {
+  const page = await browser.context.newPage();
+  await page.goto(site.url);
+  await page.evaluate(() => {
+    // The left half of the big picture is empty, the right half is not
+    const pen = Object.assign(document.createElement("canvas"), { width: 400, height: 200 });
+    const ink = pen.getContext("2d")!;
+    ink.fillRect(200, 0, 200, 200);
+    const big = pen.toDataURL();
+    const layer = "position:absolute;pointer-events:none;";
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div style="position:fixed;left:100px;top:300px;width:900px;height:300px;z-index:99;background:#fff">
+        <img id="small-behind" src="${big}" style="${layer}left:40px;top:40px;width:40px;height:40px;z-index:1">
+        <img id="hidden-behind" src="${big}" style="${layer}left:300px;top:40px;width:40px;height:40px;z-index:1">
+        <img id="big" src="${big}" style="position:absolute;left:0;top:0;width:400px;height:200px;z-index:5">
+        <div id="badge" style="${layer}left:500px;top:20px;padding:10px 20px;border-radius:99px;background:#222;color:#fff;z-index:20"><span id="badge-text">Webflow</span></div>
+        <p id="plain" style="position:absolute;left:500px;top:120px;width:200px;height:30px;margin:0">Plain text</p>
+        <div id="glow" style="${layer}left:450px;top:100px;width:300px;height:150px;z-index:9;background:rgba(0,0,255,.1)"></div>
+      </div>`,
+    );
+  });
+  const panel = await browser.openPanel(page);
+  await panel.getByTitle("Activate Editor").click();
+  await expect(panel.getByRole("button", { name: "Deactivate" })).toBeVisible();
+  // The last step of the path in the panel is the picked element
+  const crumb = panel.getByRole("button", { name: /^› / }).last();
+  for (const [x, y, id] of [
+    [60, 60, "small-behind"],
+    [320, 60, "big"],
+    [530, 40, "badge-text"],
+    [505, 40, "badge"],
+    [530, 135, "plain"],
+  ] as const) {
+    await page.mouse.click(100 + x, 300 + y);
+    await expect(crumb).toHaveAttribute("title", new RegExp(`#${id}$`));
+  }
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector("#badge")!).pointerEvents)).toBe("none");
+});
+
+test("something new takes over the look of the page, is ready to edit, and is easy to take away", async () => {
+  const page = await browser.context.newPage();
+  await page.goto(site.url);
+  // Quotes in a font name used to cut off the rest of the style
+  await page.addStyleTag({
+    content: `body { background: #111 !important; color: #eee; font-family: "Trebuchet MS", sans-serif }
+      #hero-cta { background: none !important; border-radius: 14px !important; position: relative }
+      #hero-cta i { position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgb(20, 80, 200), rgb(220, 40, 40)) }`,
+  });
+  // As many sites do it: the color is a layer inside the button
+  await page.locator("#hero-cta").evaluate((el) => el.prepend(document.createElement("i")));
+  const panel = await browser.openPanel(page);
+  await panel.getByTitle("Activate Editor").click();
+  await expect(panel.getByRole("button", { name: "Deactivate" })).toBeVisible();
+  await expect(panel.getByRole("navigation").getByRole("button", { name: "Add" })).toHaveCount(0);
+  const add = async (name: string) => {
+    await panel.getByRole("button", { name: "Add something new" }).click();
+    await panel.getByRole("button", { name, exact: true }).click();
+  };
+
+  // On the word in the button, which is an element of its own
+  await page.locator("#hero-cta span").first().click();
+  await add("Button");
+  const button = page.locator("#hero-cta + button");
+  await expect(button).toHaveCSS("background-image", "linear-gradient(90deg, rgb(20, 80, 200), rgb(220, 40, 40))");
+  await expect(button).toHaveCSS("border-radius", "14px");
+  // It is the picked element now, with its text ready to change
+  await expect(panel.getByText("You added this")).toBeVisible();
+  await panel.getByRole("textbox", { name: "Text", exact: true }).fill("Buy now");
+  await expect(button).toHaveText("Buy now");
+  await panel.getByRole("button", { name: "Remove it" }).click();
+  await expect(button).toHaveCount(0);
+
+  await page.locator("#hero-title").click();
+  await add("Paragraph");
+  const paragraph = page.locator("#hero-title + p");
+  const [r = 0] = (await paragraph.evaluate((el) => getComputedStyle(el).color)).match(/\d+/g)!.map(Number);
+  expect(r).toBeGreaterThan(100);
+  await add("Pricing");
+  await expect(page.locator('[data-webmorph-section="pricing"]')).toBeInViewport();
+  await expect(page.locator('section [data-webmorph-section="pricing"]')).toHaveCount(0);
+
+  // Everything that was added is in one list
+  await panel.getByRole("button", { name: "Add something new" }).click();
+  await expect(panel.getByRole("button", { name: /^Remove / })).toHaveCount(2);
+  await panel.getByRole("button", { name: "Remove Pricing" }).click();
+  await expect(page.locator('[data-webmorph-section="pricing"]')).toHaveCount(0);
+  await panel.getByRole("button", { name: /^Paragraph / }).click();
+  await expect(panel.getByText("You added this")).toBeVisible();
+  await page.bringToFront();
+  await page.keyboard.press("Delete");
+  await expect(paragraph).toHaveCount(1);
+  await expect(paragraph).not.toHaveText(/Edit this paragraph/);
+});
+
+test("a long history shows its newest steps first, with the rest behind See more", async () => {
+  const page = await browser.context.newPage();
+  await page.goto(site.url);
+  const panel = await browser.openPanel(page);
+  await panel.getByTitle("Activate Editor").click();
+  await expect(panel.getByRole("button", { name: "Deactivate" })).toBeVisible();
+  await page.locator("#hero-title").click();
+  const field = panel.getByLabel("Font size");
+  for (let px = 41; px <= 58; px++) {
+    await field.fill(`${px}px`);
+    await panel.keyboard.press("Enter");
+    await expect.poll(() => page.locator("#hero-title").evaluate((el) => (el as HTMLElement).style.fontSize)).toBe(`${px}px`);
+  }
+  await panel.getByRole("navigation").getByRole("button", { name: "History" }).click();
+  const steps = panel.getByRole("listitem");
+  await expect(steps).toHaveCount(5);
+  await expect(steps.first()).toContainText("Font size: 58px");
+  await expect(steps.first()).toContainText("Heading “Ship Client");
+  await panel.getByRole("button", { name: "See more (13)" }).click();
+  await expect(steps).toHaveCount(15);
+  await panel.getByRole("button", { name: "See more (3)" }).click();
+  await expect(steps).toHaveCount(18);
+  await expect(panel.getByRole("button", { name: /See more/ })).toHaveCount(0);
+  await panel.getByRole("button", { name: "Show less" }).click();
+  await expect(steps).toHaveCount(5);
+});
+
+test("a picked icon or picture can be downloaded, in its best size and with the look it has on the page", async () => {
+  const page = await browser.context.newPage();
+  const png = (width: number) =>
+    page.evaluate((w) => Object.assign(document.createElement("canvas"), { width: w, height: 10 }).toDataURL().split(",")[1]!, width);
+  await page.goto(site.url);
+  const [small, big] = [Buffer.from(await png(20), "base64"), Buffer.from(await png(400), "base64")];
+  await page.route("**/_next/image?**", (route) => route.fulfill({ contentType: "image/png", body: small }));
+  await page.route("**/media/red%20ant.png", (route) => route.fulfill({ contentType: "image/png", body: big }));
+  // A real server: Playwright's stand-ins let everybody read them, and come too late for a tab opened in the background
+  const other = http.createServer((_req, res) => res.writeHead(200, { "content-type": "image/png" }).end(small));
+  await new Promise<void>((done) => other.listen(0, "127.0.0.1", done));
+  const locked = `http://127.0.0.1:${(other.address() as AddressInfo).port}/a.png`;
+  await page.evaluate((locked) => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<style>.tint { color: rgb(200, 30, 40) } .tint .thick { stroke: rgb(1, 2, 3); stroke-width: 3px }</style>
+      <svg width="0" height="0"><symbol id="shape" viewBox="0 0 10 10"><rect width="10" height="10" fill="currentColor"/></symbol></svg>
+      <div style="position:fixed;left:0;top:300px;width:900px;height:200px;background:#fff;z-index:99">
+        <svg id="icon" class="tint" aria-label="My icon" onclick="0" viewBox="0 0 40 40" style="position:absolute;left:10px;top:10px;width:80px;height:80px">
+          <mask id="hole" maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="40" style="mask-type:alpha"><path d="M0 0H40V40H0z"/></mask><path class="thick" d="M0 5H40" fill="none" mask="url(#hole)"/><use href="#shape" x="10" y="15" width="20" height="20"/></svg>
+        <img id="ant" src="/_next/image?url=%2Fmedia%2Fred%2520ant.png&w=48&q=75" style="position:absolute;left:200px;top:10px;width:80px;height:80px">
+        <img id="locked" src="${locked}" style="position:absolute;left:400px;top:10px;width:80px;height:80px">
+      </div>`,
+    );
+  }, locked);
+  const panel = await browser.openPanel(page);
+  await panel.getByTitle("Activate Editor").click();
+  await expect(panel.getByRole("button", { name: "Deactivate" })).toBeVisible();
+  const save = async (x: number, y: number, button: string) => {
+    await page.mouse.click(x, y);
+    await panel.getByRole("tab", { name: "Content" }).click();
+    const saving = panel.waitForEvent("download");
+    await panel.getByRole("button", { name: button }).click();
+    const file = await saving;
+    return { name: file.suggestedFilename(), body: fs.readFileSync(await file.path()) };
+  };
+
+  const icon = await save(50, 350, "Download as SVG");
+  expect(icon.name).toBe("My-icon.svg");
+  expect(icon.body.toString("utf8")).not.toMatch(/onclick|class=/);
+
+  const ant = await save(240, 350, "Download this image");
+  expect(ant.name).toBe("red-ant.png");
+  expect(ant.body.equals(big)).toBe(true);
+
+  await page.mouse.click(440, 350);
+  const opened = browser.context.waitForEvent("page");
+  await panel.getByRole("button", { name: "Download this image" }).click();
+  await expect(await opened).toHaveURL(locked);
+  other.close();
+  await expect(panel.getByText(/Save image as/)).toBeVisible();
+
+  // Opened on its own, without the page and its stylesheet, it still has its colors
+  const alone = await browser.context.newPage();
+  const pixels = await alone.evaluate(async (svg) => {
+    const img = new Image();
+    img.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    await img.decode();
+    const pen = Object.assign(document.createElement("canvas"), { width: 80, height: 80 }).getContext("2d")!;
+    pen.drawImage(img, 0, 0);
+    const at = (x: number, y: number) => [...pen.getImageData(x, y, 1, 1).data];
+    return [img.naturalWidth, at(40, 50), at(40, 10), at(5, 70)];
+  }, icon.body.toString("utf8"));
+  expect(pixels, icon.body.toString("utf8")).toEqual([80, [200, 30, 40, 255], [1, 2, 3, 255], [0, 0, 0, 0]]);
 });

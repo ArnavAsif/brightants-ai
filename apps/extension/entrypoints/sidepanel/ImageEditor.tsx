@@ -4,6 +4,7 @@ import { generateGeminiImage } from "@webmorph/ai-engine";
 import type { ElementInspection } from "@webmorph/shared-schema";
 import { WmButton } from "@webmorph/ui";
 import { requireKey } from "./ai-connection.js";
+import { DownloadButton } from "./DownloadButton.js";
 import { useSidePanelStore } from "./store.js";
 
 const MAX_EDGE = 1600;
@@ -48,7 +49,7 @@ function currentImage(sel: ElementInspection, pageUrl: string): string | null {
 export interface ImageEditorProps {
   sel: ElementInspection;
   pageUrl: string;
-  onReplace: (src: string, label: string) => Promise<void>;
+  onReplace: (src: string, label: string) => Promise<unknown>;
   onAltChange: (alt: string) => void;
   /** Takes the background image off again. */
   onRemove: () => void;
@@ -71,7 +72,7 @@ export function ImageEditor({ sel, pageUrl, onReplace, onAltChange, onRemove }: 
     store.loadCatalog("gemini").catch(() => {});
   }, []);
 
-  async function run(kind: "upload" | "generate", work: () => Promise<void>): Promise<void> {
+  async function run(kind: "upload" | "generate", work: () => Promise<unknown>): Promise<void> {
     setBusy(kind);
     setError("");
     try {
@@ -143,6 +144,8 @@ export function ImageEditor({ sel, pageUrl, onReplace, onAltChange, onRemove }: 
           e.target.value = "";
         }}
       />
+
+      {current && <DownloadButton key={sel.editorId} label="Download this image" />}
 
       <div className="flex gap-1.5">
         <WmButton size="xs" className="shrink-0" disabled={busy !== null} onClick={() => fileInput.current?.click()}>

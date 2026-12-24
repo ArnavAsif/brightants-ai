@@ -110,6 +110,20 @@ function Report({ report }: { report: ChangeReport }): React.JSX.Element {
             </div>
           </section>
         ))}
+
+        {report.asked.length > 0 && (
+          <section className="rounded-2xl border border-zinc-200 bg-white p-5">
+            <h2 className="mb-3 text-base font-bold">What the AI was asked</h2>
+            <ol className="space-y-3">
+              {report.asked.map(({ prompt, answer }, i) => (
+                <li key={i} className="break-inside-avoid border-l-2 border-violet-400 pl-3 [overflow-wrap:anywhere]">
+                  <p className="whitespace-pre-wrap font-semibold">“{prompt}”</p>
+                  <p className="text-zinc-600">{answer}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
       </main>
     </div>
   );

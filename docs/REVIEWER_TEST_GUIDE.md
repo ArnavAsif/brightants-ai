@@ -7,7 +7,7 @@ Tweako changes how a page looks in the user's own browser. It has no account, no
 1. Install, open an ordinary website such as https://en.wikipedia.org/wiki/Main_Page and click the Tweako icon. The panel opens on the right. (chrome:// pages and the Web Store cannot be edited.)
 2. Press Start editing, then click a heading on the page.
 3. In Design, Style, change Font size and press Enter. The heading changes. Use Undo and Redo at the top.
-4. Add: insert a button or a section. Layers: see the page's structure.
+4. In Design, press "Add something new" and choose a button or a section. Layers: see the page's structure.
 5. Devices: pick a phone size. Chrome shows its "started debugging this browser" bar, because this uses the `debugger` permission. Press Back to full width or close the panel: the bar goes away.
 6. History, Create report: a tab opens with pictures from before and after.
 7. Export: see and copy the code.

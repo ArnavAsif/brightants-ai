@@ -245,6 +245,22 @@ test("sends nothing before consent, then previews, applies and undoes", async ()
   expect(JSON.parse(paid[0]!).model).toBe("acme/painter");
   await panel.getByRole("button", { name: /^Apply/ }).click();
   await expect(panel.getByTitle("Undo")).toBeEnabled();
+
+  // The history and the report say what was asked, and the report only if the user wants that
+  await openTab("History");
+  const step = panel.getByRole("listitem").filter({ hasText: "calm evening" });
+  await expect(step).toContainText("Changed the title");
+  await step.locator("summary").click();
+  await expect(step).toContainText("#010203");
+  for (const wanted of [true, false]) {
+    if (!wanted) await panel.getByLabel("Include what you asked the AI").uncheck();
+    const opened = browser.context.waitForEvent("page");
+    await panel.getByRole("button", { name: "Create report" }).click();
+    const report = await opened;
+    await expect(report.locator("body")).toContainText("Text color");
+    await expect(report.getByText("“make the heading feel like a calm evening”")).toHaveCount(wanted ? 1 : 0);
+    await report.close();
+  }
   await panel.getByTitle("Undo").click();
   await expect.poll(titleColor).toBe(before);
 

@@ -32,6 +32,7 @@ export class DynamicDomReconciler {
   private observer: MutationObserver | null = null;
   private bindings = new Map<string, TrackedPatchBinding>();
   private isInternalMutation = false;
+  suspended = false;
   private scheduled = false;
   private doc: Document;
   private registry: ElementIdentityRegistry;
@@ -146,6 +147,7 @@ export class DynamicDomReconciler {
   }
 
   reconcileNow(): void {
+    if (this.suspended) return;
     const now = Date.now();
     this.runInternalMutation(() => {
       for (const { binding, keys } of this.getOwnedBindings()) {

@@ -2,6 +2,26 @@
 
 All notable changes to Tweako are documented in this file.
 
+## [0.6.0] - 2026-12-24
+
+- The version for the Chrome Web Store, with everything from 0.5.5 to 0.5.14
+
+## [0.5.14] - 2026-12-24
+
+- A picked SVG, image or background image can be downloaded from Content
+
+## [0.5.13] - 2026-12-24
+
+- History is short and in plain words: newest first, five at a time with See more, details after a press
+- A change made by the AI keeps what you asked for, in the history and, if you want, in the change report
+
+## [0.5.12] - 2026-12-24
+
+- What you type shows on the page while you type, and a number needs no unit
+- Small floating pictures and badges that let the mouse through can be picked
+- Add is now part of Design: new things take over the look of the page, are ready to edit, and can be removed with one press
+- "Nudge" is now "Move a little"
+
 ## [0.5.11] - 2026-12-24
 
 - The popup is gone: the toolbar icon opens the panel on the right straight away; left, under the page and separate window are still there

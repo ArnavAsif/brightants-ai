@@ -25,6 +25,7 @@ import type { EditOperation, ElementInspection } from "@webmorph/shared-schema";
 import { WmButton } from "@webmorph/ui";
 import { Card } from "./Card.js";
 import { ChoiceRow, SliderField } from "./controls.js";
+import { DownloadButton } from "./DownloadButton.js";
 import { FillField } from "./FillPicker.js";
 import {
   alignCss,
@@ -56,7 +57,7 @@ export interface DesignCardProps {
   setStyles: (properties: Styles) => Promise<void>;
   /** Shows styles while something is being dragged, without saving them. */
   tryStyles: (properties: Styles) => void;
-  applyOps: (operations: EditOperation[], label: string) => Promise<void>;
+  applyOps: (operations: EditOperation[], label: string) => Promise<unknown>;
 }
 
 const BORDER_STYLES = [
@@ -240,7 +241,7 @@ export function PlaceCard({ sel, setStyles, applyOps }: DesignCardProps): React.
         />
       )}
       <div className="space-y-1">
-        <span className="wm-label">Nudge</span>
+        <span className="wm-label">Move a little</span>
         <div className="flex items-center gap-1.5">
           {MOVES.map(({ label, Icon, x, y }) => (
             <button
@@ -257,7 +258,7 @@ export function PlaceCard({ sel, setStyles, applyOps }: DesignCardProps): React.
             </button>
           ))}
           <select
-            aria-label="Nudge by"
+            aria-label="How far to move"
             value={step}
             onChange={(e) => setStep(e.target.value as typeof step)}
             className="wm-input flex-1"
@@ -483,6 +484,7 @@ export function IconCard({
           onCommit={(px) => setStyles(sizeStyles(px))}
         />
       )}
+      <DownloadButton key={whole?.editorId} label="Download as SVG" />
     </Card>
   );
 }

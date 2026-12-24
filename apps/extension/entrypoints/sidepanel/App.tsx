@@ -1,45 +1,26 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Accessibility,
-  AlignLeft,
   ArrowUp,
-  BoxSelect,
   Braces,
   Camera,
-  ChartColumn,
   Check,
-  ChevronsUpDown,
-  CircleDot,
   CircleQuestionMark,
   Code2,
-  Columns3,
   Copy,
-  CreditCard,
-  DollarSign,
   Expand,
   Eye,
   FileText,
   EyeOff,
   Globe,
-  Grid3x3,
   Hand,
-  Heading,
   History,
   Image as ImageIcon,
-  Images,
-  Info,
   Layers,
-  LayoutGrid,
-  Link as LinkIcon,
-  List,
-  ListCollapse,
   Lock,
   LockOpen,
-  Mail,
-  Megaphone,
   Mic,
   MicOff,
-  Minus,
   Monitor,
   MonitorSmartphone,
   Moon,
@@ -47,45 +28,26 @@ import {
   MousePointerClick,
   Package,
   Palette,
-  PanelBottom,
-  PanelTop,
-  PanelsTopLeft,
-  Phone,
-  Pilcrow,
   Pin,
-  PlusSquare,
+  Plus,
   Power,
-  Quote,
-  RectangleHorizontal,
   Redo2,
-  Rocket,
   RotateCcw,
   Ruler,
-  SeparatorHorizontal,
   Settings,
   ShieldCheck,
-  ShoppingBag,
   SlidersHorizontal,
   Smartphone,
-  Smile,
   Sparkles,
-  Square,
-  SquareCheck,
-  Star,
   Stethoscope,
   Sun,
   Tablet,
-  Tag,
-  TextCursorInput,
   Trash2,
   TriangleAlert,
   Type,
   Undo2,
   Unplug,
-  Users,
-  Video,
   WandSparkles,
-  Wrench,
   X,
   Zap,
   type LucideIcon,
@@ -95,11 +57,9 @@ import type {
   BreakpointName,
   DiagnosticsReport,
   EditOperation,
-  ElementType,
   PatchTransaction,
   ProjectRecord,
   RevisionRecord,
-  SectionType,
 } from "@webmorph/shared-schema";
 import type { LayerTreeNode } from "@webmorph/dom-engine";
 import {
@@ -127,7 +87,8 @@ import {
   type SidePanelTab,
 } from "./store.js";
 import { Card, EmptyState, Waves, type Tone } from "./Card.js";
-import { SpacingRow, StyleGrid } from "./fields.js";
+import { SpacingRow, StyleGrid, TextBox } from "./fields.js";
+import { AddPanel } from "./AddPanel.js";
 import { SliderField } from "./controls.js";
 import {
   ArrangeCard,
@@ -140,6 +101,7 @@ import {
 } from "./DesignCards.js";
 import { FillField } from "./FillPicker.js";
 import { FontPicker } from "./FontPicker.js";
+import { HistoryRow, MoreList } from "./HistoryList.js";
 import { ImageEditor } from "./ImageEditor.js";
 import { AiConsent, openSitePage } from "./AiConsent.js";
 import { AiSettings } from "./AiSettings.js";
@@ -155,51 +117,6 @@ import {
 } from "./PanelPlace.js";
 
 const persistence = new PersistenceEngine();
-
-const ELEMENT_CATALOG: Array<{ type: ElementType; label: string; Icon: LucideIcon }> = [
-  { type: "heading", label: "Heading", Icon: Heading },
-  { type: "paragraph", label: "Paragraph", Icon: Pilcrow },
-  { type: "button", label: "Button", Icon: RectangleHorizontal },
-  { type: "link", label: "Link", Icon: LinkIcon },
-  { type: "image", label: "Image", Icon: ImageIcon },
-  { type: "icon", label: "Icon", Icon: Smile },
-  { type: "badge", label: "Badge", Icon: Tag },
-  { type: "divider", label: "Divider", Icon: Minus },
-  { type: "spacer", label: "Spacer", Icon: SeparatorHorizontal },
-  { type: "container", label: "Container", Icon: Square },
-  { type: "flex-container", label: "Flex box", Icon: Columns3 },
-  { type: "grid-container", label: "Grid box", Icon: Grid3x3 },
-  { type: "card", label: "Card", Icon: CreditCard },
-  { type: "list", label: "List", Icon: List },
-  { type: "video", label: "Video", Icon: Video },
-  { type: "input", label: "Input", Icon: TextCursorInput },
-  { type: "textarea", label: "Textarea", Icon: AlignLeft },
-  { type: "select", label: "Select", Icon: ChevronsUpDown },
-  { type: "checkbox", label: "Checkbox", Icon: SquareCheck },
-  { type: "radio", label: "Radio", Icon: CircleDot },
-  { type: "accordion", label: "Accordion", Icon: ListCollapse },
-  { type: "tabs", label: "Tabs", Icon: PanelsTopLeft },
-];
-
-const SECTION_CATALOG: Array<{ type: SectionType; label: string; Icon: LucideIcon }> = [
-  { type: "hero", label: "Hero", Icon: Rocket },
-  { type: "features", label: "Features", Icon: Star },
-  { type: "services", label: "Services", Icon: Wrench },
-  { type: "about", label: "About", Icon: Info },
-  { type: "testimonials", label: "Testimonials", Icon: Quote },
-  { type: "pricing", label: "Pricing", Icon: DollarSign },
-  { type: "faq", label: "FAQ", Icon: CircleQuestionMark },
-  { type: "cta", label: "Call to action", Icon: Megaphone },
-  { type: "product-showcase", label: "Product", Icon: ShoppingBag },
-  { type: "product-grid", label: "Products", Icon: LayoutGrid },
-  { type: "gallery", label: "Gallery", Icon: Images },
-  { type: "team", label: "Team", Icon: Users },
-  { type: "statistics", label: "Stats", Icon: ChartColumn },
-  { type: "newsletter", label: "Newsletter", Icon: Mail },
-  { type: "contact", label: "Contact", Icon: Phone },
-  { type: "header", label: "Header", Icon: PanelTop },
-  { type: "footer", label: "Footer", Icon: PanelBottom },
-];
 
 const EXPORT_FORMATS: Array<{ id: ExportFormat; label: string }> = [
   { id: "html", label: "HTML" },
@@ -296,9 +213,9 @@ export function App(): React.JSX.Element {
   const [aiInput, setAiInput] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
   const [voiceActive, setVoiceActive] = useState(false);
-  const [insertPos, setInsertPos] = useState<"before" | "after" | "inside-end" | "section-end">(
-    "after",
-  );
+  const trying = useRef(false);
+  const [withPrompts, setWithPrompts] = useState(true);
+  const [adding, setAdding] = useState(false);
   const [exportFormat, setExportFormat] = useState<ExportFormat>("nextjs");
   const [exportArtifact, setExportArtifact] = useState<ExportArtifact | null>(null);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
@@ -425,7 +342,8 @@ export function App(): React.JSX.Element {
     }
   }
 
-  async function applyOps(operations: EditOperation[], label: string): Promise<void> {
+  /** False when the page refused it; the reason is then on screen. */
+  async function applyOps(operations: EditOperation[], label: string): Promise<boolean> {
     const res = await sendExtensionMessage<{ state: EditorRemoteState }>({
       type: "APPLY_OPERATIONS",
       operations,
@@ -438,6 +356,7 @@ export function App(): React.JSX.Element {
     } else if (res.error) {
       store.setLastError(res.error);
     }
+    return res.ok;
   }
 
   async function previewDevice(id: BreakpointName): Promise<void> {
@@ -496,8 +415,20 @@ export function App(): React.JSX.Element {
     );
   }
 
-  const tryStyles = (properties: Record<string, string>): void =>
+  const tryStyles = (properties: Record<string, string>): void => {
+    trying.current = true;
     void sendExtensionMessage({ type: "TRY_STYLES", properties });
+  };
+  const tryText = (editorId: string, index: number, text: string): void => {
+    trying.current = true;
+    void sendExtensionMessage({ type: "TRY_TEXT", editorId, index, text });
+  };
+  /** Leaving a box saves what was typed; this takes off what was not worth saving. */
+  const endTrial = (): void => {
+    if (!trying.current) return;
+    trying.current = false;
+    void sendExtensionMessage({ type: "TRY_STYLES", properties: null });
+  };
 
   const setStyleProp = (prop: string, value: string): void => void setStyles({ [prop]: value });
 
@@ -527,13 +458,14 @@ export function App(): React.JSX.Element {
   }
 
   /** Previews a plan on the page and reports what really happened, not what the AI intended. */
-  async function previewPlan(entryId: string, plan: AIEditPlan, note = "", footer = ""): Promise<void> {
+  async function previewPlan(entryId: string, prompt: string, plan: AIEditPlan, note = "", footer = ""): Promise<void> {
     const res = await sendExtensionMessage<{
       transaction?: PatchTransaction;
       state?: EditorRemoteState;
     }>({
       type: "PREVIEW_AI_PLAN",
       plan,
+      prompt,
     });
     if (res.data?.state) store.setEditorState(res.data.state);
     const records = res.data?.transaction?.operations ?? [];
@@ -622,7 +554,7 @@ export function App(): React.JSX.Element {
               : null;
       if (aiOffReason || !model) {
         if (localPlan && localPlan.operations.length > 0) {
-          await previewPlan(assistantMsgId, localPlan, `${aiOffReason} Used a basic built-in edit instead. `);
+          await previewPlan(assistantMsgId, prompt, localPlan, `${aiOffReason} Used a basic built-in edit instead. `);
           return;
         }
         fail(
@@ -673,7 +605,7 @@ export function App(): React.JSX.Element {
         fail("You moved to another page while the AI was working, so nothing was changed. Ask again here if you need it.");
         return;
       }
-      await previewPlan(assistantMsgId, plan, "", used);
+      await previewPlan(assistantMsgId, prompt, plan, "", used);
     } catch (err) {
       const { provider, models } = store.ai;
       const code = err instanceof ProviderError ? err.code : null;
@@ -682,7 +614,7 @@ export function App(): React.JSX.Element {
         store.setModelResult(provider, models[provider] ?? "", { ok: false, text: message });
       }
       if ((code === "network" || code === "unavailable") && localPlan && localPlan.operations.length > 0) {
-        await previewPlan(assistantMsgId, localPlan, `${message} Used a basic built-in edit instead. `);
+        await previewPlan(assistantMsgId, prompt, localPlan, `${message} Used a basic built-in edit instead. `);
         return;
       }
       fail(message);
@@ -774,7 +706,7 @@ export function App(): React.JSX.Element {
 
   async function createChangeReport(): Promise<void> {
     setReportBusy(true);
-    const res = await sendExtensionMessage({ type: "CREATE_CHANGE_REPORT" });
+    const res = await sendExtensionMessage({ type: "CREATE_CHANGE_REPORT", withPrompts });
     setReportBusy(false);
     store.setLastError(res.error ?? null);
   }
@@ -841,7 +773,6 @@ export function App(): React.JSX.Element {
       tone: "blue",
     },
     { id: "ai", label: t(locale, "tabs.ai"), Icon: Sparkles, tone: "violet" },
-    { id: "components", label: t(locale, "tabs.components"), Icon: PlusSquare, tone: "cyan" },
     { id: "layers", label: t(locale, "tabs.layers"), Icon: Layers, tone: "pink" },
     {
       id: "responsive",
@@ -879,6 +810,30 @@ export function App(): React.JSX.Element {
   const isContainer =
     sel !== null && !isMedia && sel.childCount > 0 && (sel.texts.length === 0 || /flex|grid/.test(sel.computedStyles["display"] ?? ""));
   const agreedTo = (Object.keys(store.consents) as ConsentKind[]).filter((k) => store.consents[k] === CONSENT_VERSION);
+  const removeAdded = (editorId: string) =>
+    void applyOps([{ type: "removeElement", target: editorId, softHide: false }], "Remove what was added");
+  const addButton = (
+    <WmButton className="w-full" onClick={() => setAdding(true)}>
+      <Plus className="h-4 w-4" /> Add something new
+    </WmButton>
+  );
+  const addPanel = (
+    <AddPanel
+      selected={sel !== null}
+      added={editor.added}
+      onAdd={async (operation, label) => {
+        if (!(await applyOps([operation], label))) return;
+        setAdding(false);
+        setDesignTab("content");
+      }}
+      onSelect={(editorId) => {
+        setAdding(false);
+        void selectTarget(editorId);
+      }}
+      onRemove={removeAdded}
+      onClose={() => setAdding(false)}
+    />
+  );
   const noSelection = (
     <EmptyState
       Icon={MousePointer2}
@@ -1076,12 +1031,18 @@ export function App(): React.JSX.Element {
           </nav>
         </div>
 
-        <main className="-m-1 min-w-0 flex-1 overflow-y-auto p-1">
+        <main className="-m-1 min-w-0 flex-1 overflow-y-auto p-1" onBlur={endTrial}>
           {activeTab === "properties" &&
-            (!sel ? (
-              noSelection
+            (adding && editor.enabled ? (
+              addPanel
+            ) : !sel ? (
+              <>
+                {noSelection}
+                {editor.enabled && <div className="mx-auto max-w-60">{addButton}</div>}
+              </>
             ) : (
               <div className="space-y-2.5">
+                {addButton}
                 <div className="gap-2.5 space-y-2.5 md:flex md:items-center md:space-y-0">
                   <div className="wm-card tone-violet min-w-0 flex-1 p-2.5">
                     <div className="flex items-center gap-1.5">
@@ -1221,6 +1182,15 @@ export function App(): React.JSX.Element {
                   </div>
                 </div>
 
+                {editor.added.some(({ editorId }) => editorId === sel.editorId) && (
+                  <div className="wm-card tone-green flex items-center gap-2 px-3 py-2 text-[11.5px] font-medium">
+                    <Check className="h-3.5 w-3.5 shrink-0" />
+                    <span className="flex-1">You added this</span>
+                    <WmButton size="xs" onClick={() => removeAdded(sel.editorId)}>
+                      <Trash2 className="h-3.5 w-3.5" /> Remove it
+                    </WmButton>
+                  </div>
+                )}
                 {activeBreakpoint !== "global" && (
                   <p className="tone-green wm-card px-3 py-2 text-[11.5px] font-medium">
                     Style changes apply to {activeBreakpoint.replace("-", " ")}px only
@@ -1233,27 +1203,25 @@ export function App(): React.JSX.Element {
                       {sel.texts.length > 0 && (
                         <Card title="Text" Icon={Type} tone="blue" defaultOpen>
                           {sel.texts.map(({ editorId, index, text }, i) => (
-                            <textarea
-                              key={`${editorId}-${index}-${text}`}
-                              rows={text.length > 60 ? 3 : 1}
-                              aria-label={sel.texts.length > 1 ? `Text ${i + 1}` : "Text"}
-                              defaultValue={text}
-                              onBlur={(e) => {
-                                if (e.target.value === text) return;
+                            <TextBox
+                              key={`${editorId}-${index}`}
+                              label={sel.texts.length > 1 ? `Text ${i + 1}` : "Text"}
+                              text={text}
+                              onTry={(typed) => tryText(editorId, index, typed)}
+                              onCommit={(typed) =>
                                 void applyOps(
                                   [
                                     {
                                       type: "setText",
                                       target: editorId,
-                                      text: e.target.value,
+                                      text: typed,
                                       textIndex: index,
                                       preserveNestedMarkup: true,
                                     },
                                   ],
                                   "Update element text",
-                                );
-                              }}
-                              className="wm-input"
+                                )
+                              }
                             />
                           ))}
                         </Card>
@@ -1335,6 +1303,7 @@ export function App(): React.JSX.Element {
                               "text-align",
                             ]}
                             styles={sel.computedStyles}
+                            onTry={(prop, value) => tryStyles({ [prop]: value })}
                             onCommit={setStyleProp}
                           />
                         </Card>
@@ -1383,11 +1352,13 @@ export function App(): React.JSX.Element {
                         <SpacingRow
                           name="padding"
                           styles={sel.computedStyles}
+                          onTry={tryStyles}
                           onCommit={setStyles}
                         />
                         <SpacingRow
                           name="margin"
                           styles={sel.computedStyles}
+                          onTry={tryStyles}
                           onCommit={setStyles}
                         />
                       </Card>
@@ -1444,7 +1415,12 @@ export function App(): React.JSX.Element {
                         </form>
                       </Card>
                       <Card title="All values (for developers)" Icon={Code2} tone="blue" defaultOpen={false}>
-                        <StyleGrid props={RAW_PROPS} styles={sel.computedStyles} onCommit={setStyleProp} />
+                        <StyleGrid
+                          props={RAW_PROPS}
+                          styles={sel.computedStyles}
+                          onTry={(prop, value) => tryStyles({ [prop]: value })}
+                          onCommit={setStyleProp}
+                        />
                       </Card>
                       <Card
                         title={t(locale, "props.accessibility")}
@@ -1750,84 +1726,6 @@ export function App(): React.JSX.Element {
             </div>
           )}
 
-          {activeTab === "components" && (
-            <div className="space-y-2.5">
-              <label className="wm-card tone-slate flex items-center gap-3 p-2.5">
-                <span className="wm-label shrink-0">Insert</span>
-                <select
-                  value={insertPos}
-                  onChange={(e) => setInsertPos(e.target.value as typeof insertPos)}
-                  className="wm-input"
-                >
-                  <option value="before">Before selected</option>
-                  <option value="after">After selected</option>
-                  <option value="inside-end">Inside selected</option>
-                  <option value="section-end">End of section</option>
-                </select>
-              </label>
-
-              <Card title="Elements" Icon={BoxSelect} tone="blue" defaultOpen>
-                <div className="wm-tiles">
-                  {ELEMENT_CATALOG.map(({ type, label, Icon }) => (
-                    <button
-                      key={type}
-                      type="button"
-                      className="wm-tile"
-                      onClick={() =>
-                        applyOps(
-                          [
-                            {
-                              type: "insertElement",
-                              target: editor.selected ? "selected-element" : "document-body",
-                              position: editor.selected ? insertPos : "inside-end",
-                              elementType: type,
-                              attributes: {},
-                              styles: {},
-                            },
-                          ],
-                          `Insert ${label}`,
-                        )
-                      }
-                    >
-                      <Icon className="h-[18px] w-[18px]" />
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </Card>
-
-              <Card title="Sections" Icon={PanelsTopLeft} tone="violet" defaultOpen>
-                <div className="wm-tiles">
-                  {SECTION_CATALOG.map(({ type, label, Icon }) => (
-                    <button
-                      key={type}
-                      type="button"
-                      className="wm-tile"
-                      onClick={() =>
-                        applyOps(
-                          [
-                            {
-                              type: "insertSection",
-                              target: editor.selected ? "selected-section" : "document-body",
-                              position: editor.selected ? insertPos : "inside-end",
-                              sectionType: type,
-                              matchDesignSystem: true,
-                              isVisualMockup: type === "newsletter" || type === "contact",
-                            },
-                          ],
-                          `Insert ${type} section`,
-                        )
-                      }
-                    >
-                      <Icon className="h-[18px] w-[18px]" />
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </Card>
-            </div>
-          )}
-
           {activeTab === "layers" && (
             <div className="space-y-2.5">
               <div className="flex gap-1.5">
@@ -1949,6 +1847,17 @@ export function App(): React.JSX.Element {
                   Before and after pictures with a list of everything that is different now. Undone
                   changes are left out. Save it as a PDF to send to a client.
                 </p>
+                {editor.history.transactions.some((tx) => tx.aiPrompt) && (
+                  <label className="flex cursor-pointer items-center justify-between gap-3 text-xs">
+                    Include what you asked the AI
+                    <input
+                      type="checkbox"
+                      className="wm-switch"
+                      checked={withPrompts}
+                      onChange={(e) => setWithPrompts(e.target.checked)}
+                    />
+                  </label>
+                )}
                 <WmButton
                   size="xs"
                   variant="primary"
@@ -1965,25 +1874,10 @@ export function App(): React.JSX.Element {
                     Nothing changed yet. Every edit you make will be listed here.
                   </p>
                 ) : (
-                  <ol className="space-y-1.5">
-                    {editor.history.transactions.map((tx) => (
-                      <li
-                        key={tx.transactionId}
-                        className="rounded-xl border border-(--line) bg-(--card) px-2.5 py-2 text-xs"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="min-w-0 font-medium leading-snug [overflow-wrap:anywhere]">
-                            {tx.label}
-                          </span>
-                          <WmBadge tone="info">{tx.source === "ai" ? "AI" : tx.source}</WmBadge>
-                        </div>
-                        <div className="wm-muted mt-0.5">
-                          {tx.operations.length} {tx.operations.length === 1 ? "change" : "changes"}{" "}
-                          · {new Date(tx.timestamp).toLocaleTimeString()}
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
+                  <MoreList
+                    items={editor.history.transactions.toReversed()}
+                    render={(tx) => <HistoryRow key={tx.transactionId} tx={tx} />}
+                  />
                 )}
                 <div className="flex flex-wrap gap-1.5">
                   <WmButton size="xs" variant="primary" onClick={saveCurrentRevision}>
@@ -2000,14 +1894,17 @@ export function App(): React.JSX.Element {
               </Card>
               {revisions.length > 0 && (
                 <Card title="Saved snapshots" Icon={Camera} tone="violet">
-                  {revisions.map((r) => (
-                    <div key={r.id} className="flex items-center justify-between gap-2 text-xs">
-                      <span>{r.name}</span>
-                      <WmBadge tone={r.status === "approved" ? "success" : "neutral"}>
-                        {r.status}
-                      </WmBadge>
-                    </div>
-                  ))}
+                  <MoreList
+                    items={revisions}
+                    render={(r) => (
+                      <li key={r.id} className="flex items-center justify-between gap-2 text-xs">
+                        <span>{r.name}</span>
+                        <WmBadge tone={r.status === "approved" ? "success" : "neutral"}>
+                          {r.status}
+                        </WmBadge>
+                      </li>
+                    )}
+                  />
                 </Card>
               )}
             </div>

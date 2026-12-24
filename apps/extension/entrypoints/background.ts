@@ -234,7 +234,7 @@ export default defineBackground(() => {
           try {
             const started = await step("start");
             if (!started.ok) return started;
-            const { title, url, pixelRatio, areas, rects } = started.data as CaptureStart;
+            const { title, url, pixelRatio, areas, rects, asked } = started.data as CaptureStart;
             const shootAll = async (list: (Rect | null)[]) => {
               const shots: (string | undefined)[] = [];
               for (const rect of list.slice(0, REPORT_MAX_PICTURED_AREAS)) {
@@ -253,6 +253,7 @@ export default defineBackground(() => {
               url,
               createdAt: Date.now(),
               areas: areas.map((area, i) => ({ ...area, before: before[i], after: after[i] })),
+              asked: msg.withPrompts ? asked : [],
             };
             await chrome.storage.session.set({ change_report: report });
             await chrome.tabs.create({ url: "report.html", index: tab.index + 1, windowId: tab.windowId });

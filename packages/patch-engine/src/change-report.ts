@@ -201,6 +201,78 @@ function collectTouched(transactions: PatchTransaction[]): Touched[] {
   return [...all.values()];
 }
 
+/** One line of the history in plain words. */
+export interface HistoryLine {
+  title: string;
+  /** The element, or how many there were. */
+  where: string;
+  /** Everything that was changed, per element. */
+  details: Omit<ElementChange, "ref">[];
+}
+
+function describeOperation(op: PatchTransaction["operations"][number]["operation"]): ChangeItem[] {
+  const styles = (properties: Record<string, string>, on = ""): ChangeItem[] => {
+    const all = new Map(Object.entries(properties).map(([prop, value]) => [camelToKebab(prop.trim()), value.trim()]));
+    return reportedProps(new Set(all.keys())).map((prop) => {
+      const label = `${prop === "color" ? "Text color" : sentence(prop)}${on}`;
+      const value = all.get(prop);
+      if (value === undefined || WORDY.test(prop)) return { label, note: value === "none" ? "Removed" : "Updated" };
+      return { label, after: readable(prop, value) };
+    });
+  };
+  switch (op.type) {
+    case "setText":
+      return [{ label: "Text", after: clip(op.text, 160) || "empty" }];
+    case "setStyle":
+      return styles(op.properties);
+    case "addResponsiveRule":
+      return styles(op.properties, ` on ${screenName(op.breakpoint)}`);
+    case "insertElement":
+      return [{ label: `Added: ${sentence(op.elementType ?? op.tagName ?? "new element")}`, note: "Added" }];
+    case "insertSection":
+      return [{ label: `Added: ${sentence(op.sectionType)} section`, note: "Added" }];
+    case "insertIcon":
+      return [{ label: "Added: Icon", note: "Added" }];
+    case "duplicateElement":
+      return [{ label: "Copied", note: "Copied" }];
+    case "removeElement":
+      return op.softHide ? [{ label: "Hidden", note: "Hidden" }] : [{ label: "Deleted", note: "Deleted" }];
+    case "moveElement":
+      return [{ label: "Moved", note: "Moved" }];
+    case "replaceImage":
+      return [{ label: "Picture", note: "Replaced" }];
+    case "setAttribute":
+      return Object.entries(op.attributes).map(([name, value]) => describe(`attr:${name}`, "", value)).map(({ label, after }) =>
+        after === undefined ? { label, note: "Updated" } : { label, after },
+      );
+    case "addAnimation":
+      return [{ label: "Animation", after: sentence(op.preset) }];
+    default:
+      return [{ label: sentence(camelToKebab(op.type)), note: "Updated" }];
+  }
+}
+
+export function describeTransaction(tx: PatchTransaction): HistoryLine {
+  const byElement = new Map<string, HistoryLine["details"][number]>();
+  for (const record of tx.operations) {
+    if (record.status !== "applied") continue;
+    const key = record.resolvedEditorId ?? record.operationId;
+    const name = record.targetName ?? "";
+    const isNew = record.operation.type.startsWith("insert") && name !== "" && name !== TAG_NAMES["body"];
+    const entry = byElement.get(key) ?? { name: isNew ? `next to ${name}` : name, items: [] };
+    entry.items.push(...describeOperation(record.operation));
+    byElement.set(key, entry);
+  }
+  const details = [...byElement.values()];
+  const items = details.flatMap((entry) => entry.items);
+  const [first, second] = items;
+  let title = tx.label;
+  if (tx.source === "manual" && first) {
+    title = second ? `${first.label} and ${items.length === 2 ? second.label.toLowerCase() : `${items.length - 1} more`}` : first.label;
+  }
+  return { title, where: details.length === 1 ? details[0]!.name : `${details.length} elements`, details };
+}
+
 /** The element in the page's current state. An undo can rebuild children, hence the selector fallback. */
 export function findChanged(engine: PatchEngine, ref: ElementChange["ref"]): Element | null {
   const byId = ref.id ? engine.registry.getById(ref.id) : null;

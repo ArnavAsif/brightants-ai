@@ -12,6 +12,8 @@ import {
 } from "@webmorph/selector-engine";
 import { contrastRatio } from "@webmorph/utils";
 
+export * from "./picture-file.js";
+
 export interface LayerTreeNode {
   editorId: string;
   tagName: string;
@@ -674,9 +676,115 @@ export function buildLayerTree(
   return visit(root, 0, "", 1);
 }
 
+const DRAWS_ITSELF = "img, svg, video, canvas, picture";
+const hasOwnText = (el: Element) => Array.from(el.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? "").trim());
+const areaOf = (el: Element) => {
+  const { width, height } = el.getBoundingClientRect();
+  return width * height;
+};
+
+/**
+ * Pages let the mouse fall through floating pictures and badges ("pointer-events: none"). Those are worth
+ * picking; the see-through layers, glows and patterns that use the same trick are not.
+ */
+function isWorthPicking(el: Element): boolean {
+  const view = el.ownerDocument.defaultView;
+  const area = areaOf(el);
+  if (!view || area === 0 || area > view.innerWidth * view.innerHeight * 0.4) return false;
+  if (el.closest("svg") || el.matches(DRAWS_ITSELF) || hasOwnText(el)) return true;
+  const { width, height } = el.getBoundingClientRect();
+  const isSpeck = width <= 24 && height <= 24;
+  const holdsSomething = Boolean(el.querySelector(DRAWS_ITSELF)) || Boolean((el.textContent ?? "").trim());
+  return (isSpeck || holdsSomething) && area <= areaOf(el.parentElement ?? el) / 2;
+}
+
+/** Whether the picture has nothing at this point, so that what lies behind it is what the user sees. */
+function isEmptyAt(el: Element, x: number, y: number): boolean {
+  if (!(el instanceof HTMLImageElement) || !el.naturalWidth) return false;
+  const box = el.getBoundingClientRect();
+  const style = getComputedStyle(el);
+  const [scaleX, scaleY] = [box.width / el.naturalWidth, box.height / el.naturalHeight];
+  const fit = style.objectFit;
+  const same = fit === "contain" || fit === "scale-down" ? Math.min(scaleX, scaleY) : fit === "cover" ? Math.max(scaleX, scaleY) : 0;
+  // shortcut: a rotated picture or one with its own object-position is read slightly off; map through the transform if that matters
+  const at = (point: number, start: number, size: number, natural: number, scale: number) =>
+    (point - start - (size - natural * (same || scale)) / 2) / (same || scale);
+  const canvas = el.ownerDocument.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const pen = canvas.getContext("2d");
+  try {
+    pen?.drawImage(
+      el,
+      -Math.floor(at(x, box.left, box.width, el.naturalWidth, scaleX)),
+      -Math.floor(at(y, box.top, box.height, el.naturalHeight, scaleY)),
+    );
+    return (pen?.getImageData(0, 0, 1, 1).data[3] ?? 255) < 20;
+  } catch {
+    // A picture from another site may not be read
+    return false;
+  }
+}
+
+const clickThrough = new WeakMap<Document, { at: number; found: Element[] }>();
+
+/** Everything on the page the mouse falls through. Looked up again once a second, as pages change. */
+function getClickThrough(doc: Document): Element[] {
+  const known = clickThrough.get(doc);
+  if (known && performance.now() - known.at < 1000) return known.found;
+  const found = Array.from(doc.body?.querySelectorAll("*") ?? []).filter(
+    (el) => getComputedStyle(el).pointerEvents === "none" && !isExtensionElement(el),
+  );
+  clickThrough.set(doc, { at: performance.now(), found });
+  return found;
+}
+
+/** What the user sees at this point but the mouse would miss, or null. */
+function pickClickThrough(doc: Document, hit: Element, x: number, y: number): Element | null {
+  const isHere = (el: Element) => {
+    const box = el.getBoundingClientRect();
+    return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  };
+  const here = new Set(getClickThrough(doc).filter((el) => el.isConnected && isHere(el)));
+  if (![...here].some(isWorthPicking)) return null;
+
+  // Only the browser knows what is on top, so for a moment these do not let the mouse through.
+  // One by one: a rule for the whole page takes 40 ms on a real site, this takes under one.
+  const PROP = "pointer-events";
+  const before = [...here].map((el) => {
+    const { style } = el as HTMLElement;
+    return { el, style, own: el.hasAttribute("style"), value: style.getPropertyValue(PROP), priority: style.getPropertyPriority(PROP) };
+  });
+  for (const { style } of before) style.setProperty(PROP, "auto", "important");
+  const stack = doc.elementsFromPoint(x, y).filter((el) => !isExtensionElement(el));
+  for (const { el, style, own, value, priority } of before) {
+    if (value) style.setProperty(PROP, value, priority);
+    else style.removeProperty(PROP);
+    if (!own) el.removeAttribute("style");
+  }
+
+  const place = stack.indexOf(hit);
+  const inFront = stack.slice(0, Math.max(place, 0));
+  const behind = place >= 0 && isEmptyAt(hit, x, y) ? stack.slice(place + 1) : [];
+  // Something solid that is not around the picture hides the rest
+  const end = behind.findIndex((el) => !here.has(el) && !el.contains(hit));
+  const candidates = [...inFront, ...(end < 0 ? behind : behind.slice(0, end))];
+  return (
+    candidates.find(
+      (el) =>
+        here.has(el) &&
+        isWorthPicking(el) &&
+        el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+        // A pattern laid over a text is not what somebody who clicks the text wants
+        !(hasOwnText(hit) && areaOf(el) > areaOf(hit)),
+    ) ?? null
+  );
+}
+
 export function pickDeepestElementAtPoint(doc: Document, clientX: number, clientY: number): Element | null {
   let el: Element | null = doc.elementFromPoint(clientX, clientY);
   if (!el || isExtensionElement(el)) return null;
+  const missed = pickClickThrough(doc, el, clientX, clientY);
+  if (missed) return missed;
 
   // Traverse into open shadow roots
   let safety = 0;

@@ -33,20 +33,25 @@ export function DraftInput({
   value,
   label,
   className = "",
+  onTry,
   onCommit,
 }: {
   value: string;
   label: string;
   className?: string;
+  /** Runs with every key, for what can be shown before it is saved. */
+  onTry?: (text: string) => void;
   /** False when the text could not be used. */
   onCommit: (text: string) => boolean;
 }): React.JSX.Element {
   const input = useRef<HTMLInputElement>(null);
+  const typing = useRef(false);
   useEffect(() => {
-    if (input.current) input.current.value = value;
+    if (input.current && !typing.current) input.current.value = value;
   }, [value]);
   const commit = () => {
     const el = input.current;
+    typing.current = false;
     if (el && el.value.trim() !== value && !onCommit(el.value.trim())) el.value = value;
   };
   return (
@@ -56,6 +61,10 @@ export function DraftInput({
       aria-label={label}
       title={label}
       className={`wm-input ${className}`}
+      onInput={(e) => {
+        typing.current = true;
+        onTry?.(e.currentTarget.value.trim());
+      }}
       onBlur={commit}
       onKeyDown={(e) => e.key === "Enter" && commit()}
     />
@@ -65,10 +74,12 @@ export function DraftInput({
 function PercentInput({
   value,
   label,
+  onTry,
   onCommit,
 }: {
   value: number;
   label: string;
+  onTry?: (value: number) => void;
   onCommit: (value: number) => void;
 }): React.JSX.Element {
   return (
@@ -77,6 +88,7 @@ function PercentInput({
         value={`${Math.round(value)}%`}
         label={label}
         className="px-1! text-center"
+        onTry={(text) => Number.isFinite(Number.parseFloat(text)) && onTry?.(clamp(Number.parseFloat(text), 0, 100))}
         onCommit={(text) => {
           const number = Number.parseFloat(text);
           if (Number.isFinite(number)) onCommit(clamp(number, 0, 100));
@@ -91,27 +103,42 @@ function PercentInput({
 function ColorInputs({
   color,
   name,
+  onTry,
   onCommit,
 }: {
   color: RgbColor;
   name: string;
+  onTry: (color: RgbColor) => void;
   onCommit: (color: RgbColor) => void;
 }): React.JSX.Element {
+  const read = (text: string): RgbColor | null => {
+    const next = toColor(text);
+    // A plain code says nothing about opacity, so that stays as it is
+    return next && next.a === 1 && color.a > 0 ? { ...next, a: color.a } : next;
+  };
   return (
     <>
       <span className="min-w-0 flex-1">
         <DraftInput
           value={toHex(color).slice(1).toUpperCase()}
           label={`${name} hex`}
+          onTry={(text) => {
+            const next = read(text);
+            if (next) onTry(next);
+          }}
           onCommit={(text) => {
-            const next = toColor(text);
-            // A plain code says nothing about opacity, so that stays as it is
-            if (next) onCommit(next.a === 1 && color.a > 0 ? { ...next, a: color.a } : next);
+            const next = read(text);
+            if (next) onCommit(next);
             return Boolean(next);
           }}
         />
       </span>
-      <PercentInput value={color.a * 100} label={`${name} opacity`} onCommit={(a) => onCommit({ ...color, a: a / 100 })} />
+      <PercentInput
+        value={color.a * 100}
+        label={`${name} opacity`}
+        onTry={(a) => onTry({ ...color, a: a / 100 })}
+        onCommit={(a) => onCommit({ ...color, a: a / 100 })}
+      />
     </>
   );
 }
@@ -286,6 +313,10 @@ function GradientEditor({
                 value={`${angleOf(gradient.prelude)}°`}
                 label="Angle"
                 className="px-1! text-center"
+                onTry={(text) =>
+                  Number.isFinite(Number.parseFloat(text)) &&
+                  onChange({ ...gradient, prelude: `${Number.parseFloat(text)}deg` })
+                }
                 onCommit={(text) => {
                   const angle = Number.parseFloat(text);
                   if (Number.isFinite(angle)) commit({ ...gradient, prelude: `${angle}deg` });
@@ -387,6 +418,7 @@ function GradientEditor({
             <PercentInput
               value={stop.at}
               label={`Stop ${i + 1} position`}
+              onTry={(at) => onChange(withStop(i, { at }))}
               onCommit={(at) => {
                 const next = withStop(i, { at });
                 commit(next, next.stops[i]);
@@ -402,6 +434,7 @@ function GradientEditor({
             <ColorInputs
               color={stop.color}
               name={`Stop ${i + 1}`}
+              onTry={(color) => onChange(withStop(i, { color }))}
               onCommit={(color) => {
                 const next = withStop(i, { color });
                 commit(next, next.stops[i]);
@@ -515,7 +548,12 @@ export function FillField({
           style={preview}
         />
         {fill.kind === "solid" ? (
-          <ColorInputs color={fill.color} name={label} onCommit={(color) => commit({ kind: "solid", color })} />
+          <ColorInputs
+            color={fill.color}
+            name={label}
+            onTry={(color) => onTry?.(toStyles({ kind: "solid", color }))}
+            onCommit={(color) => commit({ kind: "solid", color })}
+          />
         ) : (
           <button type="button" className="wm-input flex-1 cursor-pointer text-left" onClick={() => setOpen((v) => !v)}>
             {names[type]}

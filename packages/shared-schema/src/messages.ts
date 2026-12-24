@@ -30,8 +30,10 @@ export const ExtensionMessageSchema = z.discriminatedUnion("type", [
   }),
   /** Shows styles on the selected element while a slider moves, without saving them. Null takes them off. */
   z.object({ type: z.literal("TRY_STYLES"), properties: z.record(z.string(), z.string()).nullable() }),
+  /** The same for a text while it is being typed. TRY_STYLES with null takes it off. */
+  z.object({ type: z.literal("TRY_TEXT"), editorId: z.string(), index: z.number().int().nonnegative(), text: z.string() }),
   z.object({ type: z.literal("APPLY_AI_PLAN"), plan: AIEditPlanSchema, prompt: z.string().optional() }),
-  z.object({ type: z.literal("PREVIEW_AI_PLAN"), plan: AIEditPlanSchema }),
+  z.object({ type: z.literal("PREVIEW_AI_PLAN"), plan: AIEditPlanSchema, prompt: z.string().optional() }),
   z.object({ type: z.literal("REJECT_PREVIEW") }),
   z.object({ type: z.literal("COMMIT_PREVIEW") }),
   z.object({ type: z.literal("UNDO") }),
@@ -58,10 +60,12 @@ export const ExtensionMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("GET_CAPABILITY_REPORT") }),
   z.object({ type: z.literal("GET_DIAGNOSTICS") }),
+  /** The picked image, background image or SVG as a file, or its address when the website does not let it be read. */
+  z.object({ type: z.literal("GET_PICTURE_FILE") }),
   z.object({ type: z.literal("EXPORT_CHANGES"), format: z.string() }),
   z.object({ type: z.literal("CAPTURE_TAB_SCREENSHOT") }),
   /** Panel to background: builds the before/after report and opens it in a new tab. */
-  z.object({ type: z.literal("CREATE_CHANGE_REPORT") }),
+  z.object({ type: z.literal("CREATE_CHANGE_REPORT"), withPrompts: z.boolean().default(false) }),
   /** Background to page: which state the page must show while its pictures are taken. */
   z.object({ type: z.literal("CHANGE_REPORT_STEP"), step: z.enum(["start", "original", "end"]) }),
   z.object({

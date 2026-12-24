@@ -30,6 +30,8 @@ Do not list framework or AI provider names in this text. The first submission (0
 
 **Pictures** (in `store-assets/`, made with `pnpm store:assets` from the real extension): five screenshots 1280x800, one small promo tile 440x280. Icon: `apps/extension/public/icon/icon-128.png`. It is drawn from `apps/website/public/icon.svg` by `node scripts/generate-icons.mjs`, with the 16 px of clear space Google asks for.
 
+Screenshots 3, 4 and 5 show names of AI models, an AI provider and frameworks. After the Keyword Spam rejection it is safer to upload only 1 and 2; one screenshot is enough for the store.
+
 ## Privacy practices tab
 
 **Single purpose**
@@ -65,7 +67,7 @@ Visibility: **Unlisted**. Free. Regions: all, or as the owner prefers.
 
 ## Release notes
 
-See the 0.5.0 to 0.5.4 entries in [CHANGELOG.md](../CHANGELOG.md).
+See the entries since 0.5.4 in [CHANGELOG.md](../CHANGELOG.md).
 
 ## Known limitations
 
@@ -73,6 +75,15 @@ See the 0.5.0 to 0.5.4 entries in [CHANGELOG.md](../CHANGELOG.md).
 - Existing GSAP, Framer Motion and Lottie timelines are left alone, not edited.
 - Exported code is rebuilt from what the browser shows; it is not the site's own source.
 - Pages that keep rebuilding themselves can undo an edit. The editor then stops and says so.
+
+## Uploading a new version to the item that already exists
+
+1. Put the current `apps/website/public/privacy.html` online first: the policy has to match the package.
+2. Run `pnpm build`, then `pnpm package:extension`.
+3. Dashboard, the item, **Package**, **Upload new package**: `release/tweako-v<version>-unlisted-beta.zip`. The store only takes a version higher than the last one uploaded.
+4. **Store listing**: replace the whole description with the text above and the screenshots with those in `store-assets/`.
+5. **Privacy practices** and **Test instructions**: compare with this folder.
+6. Distribution stays **Unlisted**. Submit for review.
 
 ## Steps for an unlisted release
 

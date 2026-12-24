@@ -1,4 +1,4 @@
-# Tweako AI — Roadmap
+# Tweako — Roadmap
 
 ## Version 0.1.0 -> 1.0.0 Milestones
 

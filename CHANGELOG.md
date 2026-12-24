@@ -1,8 +1,26 @@
 # Changelog
 
-All notable changes to BrightAnts AI are documented in this file.
+All notable changes to Tweako are documented in this file.
 
-## [0.6.0] - 2026-12-23
+## [0.5.8] - 2026-12-24
+
+- Closing the panel now also turns the editor off in the page, however it is closed; moving the panel keeps it on
+- The box around an element no longer stays behind when the mouse leaves the page, or after the extension is updated
+
+## [0.5.7] - 2026-12-24
+
+- A separate window now opens in front of the browser, also when it is opened from the side panel
+- Four places for the panel: right side, left side, under the page and a separate window
+
+## [0.5.6] - 2026-12-24
+
+- New name: Tweako
+- The toolbar icon now opens a popup; one button at its top moves the panel to the side panel or to a separate window
+- A side panel stays with the tab it was opened for and is hidden on every other tab
+- The panel can no longer be docked inside a page; use the browser's own side panel
+- Settings, permissions and keys changed in one panel now count in every open panel
+
+## [0.5.5] - 2026-12-23
 
 - New interactive website: a working editor in the hero, Edit this website, playgrounds for type, color, layout and motion, and code export with the extension's own exporter
 - The help pages inside the extension have the new look

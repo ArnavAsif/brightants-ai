@@ -38,11 +38,11 @@ export default defineConfig({
     },
   },
   manifest: {
-    name: "Tweako AI",
-    short_name: "Tweako AI",
+    name: "Tweako",
+    short_name: "Tweako",
     description:
       "AI-based UI experimentation by BrightAnts. Restyle any web page in your own browser, by hand or with your own AI key.",
-    version: "0.6.0",
+    version: "0.5.8",
     // "debugger" drives the device preview and takes the pictures of a change report; Chrome does not allow it to be optional
     permissions: ["activeTab", "sidePanel", "storage", "scripting", "debugger"],
     // Asked for one by one, when the user connects that AI provider with their own key
@@ -50,7 +50,8 @@ export default defineConfig({
     // First version with sidePanel.open(), AbortSignal.any() and access levels for storage
     minimum_chrome_version: "116",
     action: {
-      default_title: "Open Tweako AI",
+      default_title: "Open Tweako",
+      default_popup: "sidepanel.html?place=popup",
     },
     side_panel: {
       default_path: "sidepanel.html",
@@ -61,7 +62,7 @@ export default defineConfig({
       48: "icon/icon-48.png",
       128: "icon/icon-128.png",
     },
-    // Lets the content script dock the panel inside the page
+    // Lets the content script dock the panel inside the page, on the left or under it
     web_accessible_resources: [
       { resources: ["sidepanel.html"], matches: ["https://*/*", "http://*/*"], use_dynamic_url: true },
     ],

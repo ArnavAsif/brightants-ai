@@ -1,4 +1,4 @@
-# Tweako AI — Installation & Local Development Guide
+# Tweako — Installation & Local Development Guide
 
 ## Prerequisites
 
@@ -21,7 +21,7 @@ pnpm build
 2. Enable **Developer mode** (top-right toggle).
 3. Click **Load unpacked**.
 4. Select `apps/extension/.output/chrome-mv3`.
-5. Pin **Tweako AI** to your toolbar and click its icon on any `http(s)://` webpage to open the Side Panel.
+5. Pin **Tweako** to your toolbar and click its icon on any `http(s)://` webpage to open the popup. From there it can move to the right, the left, under the page or a separate window.
 6. For AI, connect your own key in Settings: [AI_PROVIDER_SETUP.md](./AI_PROVIDER_SETUP.md). No server is needed.
 
 ## 3. Optional Backend AI Gateway (`apps/api`)
@@ -62,4 +62,4 @@ pnpm build
 pnpm package:extension
 ```
 
-The production ZIP is emitted to `release/tweako-ai-v<version>-unlisted-beta.zip`.
+The production ZIP is emitted to `release/tweako-v<version>-unlisted-beta.zip`.

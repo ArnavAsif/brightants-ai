@@ -35,7 +35,14 @@ export interface Browser {
   id: string;
   /** Presses the toolbar icon while this page is in front, which is what gives the extension access to it. */
   clickIcon: (page: Page) => Promise<void>;
-  /** Presses the icon with the panel set to open as a window, and returns that panel. */
+  /**
+   * Runs code in the popup ("place=popup"), a side panel ("place=side") or a docked panel ("place=left"), as if the user had just clicked there.
+   * Playwright does not list these as pages.
+   */
+  runIn: (place: string, code: string) => Promise<unknown>;
+  /** Picks a place such as "Right side" from the position menu of the panel that is open in `place`. */
+  moveTo: (place: string, label: string) => Promise<void>;
+  /** Presses the icon, moves the panel from the popup to a window, and returns that window. */
   openPanel: (page: Page) => Promise<Page>;
   close: () => Promise<void>;
 }
@@ -92,20 +99,56 @@ export async function launch(options: { grantProviders?: boolean } = {}): Promis
     await cdp.detach();
   };
 
+  const runIn = async (place: string, code: string) => {
+    const cdp = await context.browser()!.newBrowserCDPSession();
+    try {
+      let targetId: string | undefined;
+      await expect
+        .poll(async () => {
+          const { targetInfos } = await cdp.send("Target.getTargets");
+          targetId = targetInfos.find((t) => t.url.includes(id) && t.url.includes(place))?.targetId;
+          return targetId;
+        })
+        .toBeTruthy();
+      const { sessionId } = await cdp.send("Target.attachToTarget", { targetId: targetId!, flatten: false });
+      const answer = new Promise<string>((resolve) =>
+        cdp.once("Target.receivedMessageFromTarget", (e) => resolve(e.message)),
+      );
+      const params = { expression: code, awaitPromise: true, returnByValue: true, userGesture: true };
+      await cdp.send("Target.sendMessageToTarget", {
+        sessionId,
+        message: JSON.stringify({ id: 1, method: "Runtime.evaluate", params }),
+      });
+      const { result } = JSON.parse(await answer);
+      if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
+      return result.result.value as unknown;
+    } finally {
+      await cdp.detach();
+    }
+  };
+
+  const moveTo = async (place: string, label: string) => {
+    const menu = `document.querySelector('[aria-label="Panel position"]')`;
+    await expect.poll(() => runIn(place, `Boolean(${menu})`)).toBe(true);
+    await runIn(place, `${menu}.click()`);
+    // Not in the same step: the panel closes itself after this
+    const item = `[...document.querySelectorAll('[role="menuitemradio"]')].find((e) => e.innerText === "${label}")`;
+    await runIn(place, `setTimeout(() => ${item}.click())`);
+  };
+
   return {
     context,
     worker,
     id,
     clickIcon,
+    runIn,
+    moveTo,
     openPanel: async (page) => {
-      await worker.evaluate(async () => {
-        await chrome.storage.local.set({ brightants_panel_dock: "window" });
-        await chrome.sidePanel.setOptions({ enabled: false, path: "sidepanel.html" });
-      });
-      const opened = context.waitForEvent("page");
       await clickIcon(page);
+      const opened = context.waitForEvent("page");
+      await moveTo("place=popup", "Separate window");
       const panel = await opened;
-      await expect(panel.getByRole("img", { name: "Tweako AI" })).toBeVisible();
+      await expect(panel.getByRole("img", { name: "Tweako" })).toBeVisible();
       return panel;
     },
     close: async () => {

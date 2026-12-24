@@ -13,7 +13,7 @@ import type {
 } from "@webmorph/shared-schema";
 import type { LayerTreeNode } from "@webmorph/dom-engine";
 import type { Locale } from "@webmorph/utils";
-import { disconnect, openCatalog, type Catalog } from "./ai-connection.js";
+import { catalogName, disconnect, openCatalog, type Catalog } from "./ai-connection.js";
 
 export type SidePanelTab =
   | "layers"
@@ -162,6 +162,14 @@ const NO_EDITOR: EditorRemoteState = {
   conflicts: [],
 };
 
+const withSaved = (s: SidePanelStore, saved: PersistedSettings): Partial<SidePanelStore> => ({
+  theme: saved.lightFirst && saved.theme ? saved.theme : s.theme,
+  locale: saved.locale === "bn" || saved.locale === "en" ? saved.locale : s.locale,
+  privacy: { ...s.privacy, ...saved.privacy },
+  ai: saved.ai && PROVIDER_IDS.includes(saved.ai.provider) ? { ...s.ai, ...saved.ai } : s.ai,
+  consents: saved.consents ?? s.consents,
+});
+
 export const useSidePanelStore = create<SidePanelStore>((set, get) => ({
   theme: "light",
   locale: "en",
@@ -190,14 +198,7 @@ export const useSidePanelStore = create<SidePanelStore>((set, get) => ({
 
   hydratePersistedSettings: async () => {
     const saved = await readPersistedSettings();
-    set((s) => ({
-      settingsHydrated: true,
-      theme: saved.lightFirst && saved.theme ? saved.theme : s.theme,
-      locale: saved.locale === "bn" || saved.locale === "en" ? saved.locale : s.locale,
-      privacy: { ...s.privacy, ...saved.privacy },
-      ai: saved.ai && PROVIDER_IDS.includes(saved.ai.provider) ? { ...s.ai, ...saved.ai } : s.ai,
-      consents: saved.consents ?? s.consents,
-    }));
+    set((s) => ({ settingsHydrated: true, ...withSaved(s, saved) }));
     // Versions up to 0.4 kept a gateway token here and in localStorage; writing back drops it
     localStorage.removeItem(SETTINGS_STORAGE_KEY);
     writePersistedSettings(extractPersistable(get()));
@@ -271,6 +272,17 @@ export const useSidePanelStore = create<SidePanelStore>((set, get) => ({
     })),
   clearChat: () => set({ chat: [] }),
 }));
+
+// Every tab can have a side panel of its own: a permission taken back or a key deleted in one counts in all of them
+chrome.storage.onChanged.addListener((changes, area) => {
+  const saved = area === "local" && (changes[SETTINGS_STORAGE_KEY]?.newValue as PersistedSettings | undefined);
+  if (saved) useSidePanelStore.setState((s) => withSaved(s, saved));
+  if (area !== "session") return;
+  for (const id of PROVIDER_IDS) {
+    const change = changes[catalogName(id)];
+    if (change) useSidePanelStore.getState().setCatalog(id, (change.newValue as Catalog | undefined) ?? null);
+  }
+});
 
 export const consentName = (kind: ConsentKind): string => (kind === "voice" ? "Voice typing" : PROVIDERS[kind].name);
 

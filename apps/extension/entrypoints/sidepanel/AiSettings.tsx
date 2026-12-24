@@ -11,7 +11,7 @@ import {
 import { WmBadge, WmButton } from "@webmorph/ui";
 import { Card } from "./Card.js";
 import { connect, requireKey } from "./ai-connection.js";
-import { IS_DOCKED_IN_PAGE } from "./PanelDockMenu.js";
+import { IS_DOCKED, IS_POPUP, openSidePanel } from "./PanelPlace.js";
 import { useSidePanelStore } from "./store.js";
 
 /** Enough to scroll through; searching narrows down the rest. */
@@ -152,11 +152,25 @@ export function AiSettings(): React.JSX.Element {
               </WmButton>
             </div>
           </>
-        ) : IS_DOCKED_IN_PAGE ? (
-          <p className="wm-muted">
-            To keep your key away from the website, add it from the side panel or the separate
-            window. Move the panel with the position button at the top.
-          </p>
+        ) : IS_POPUP || IS_DOCKED ? (
+          <>
+            <p className="wm-muted">
+              {IS_DOCKED
+                ? "To keep your key away from the website, add it in the browser's side panel."
+                : "Chrome closes this popup when it asks for your permission, so add your key in the side panel."}
+            </p>
+            <WmButton
+              variant="primary"
+              onClick={() =>
+                void openSidePanel().then(
+                  () => !IS_DOCKED && window.close(),
+                  (err) => setError(messageOf(err)),
+                )
+              }
+            >
+              Open the side panel
+            </WmButton>
+          </>
         ) : (
           <form
             className="space-y-2.5"

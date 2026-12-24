@@ -30,14 +30,6 @@ test("stays out of every page until its icon is clicked there", async () => {
 
   await browser.clickIcon(page);
   await expect.poll(canReach).toBe(true);
-  // By default the click opens Chrome's side panel
-  await expect
-    .poll(() =>
-      browser.worker.evaluate(async () =>
-        (await chrome.runtime.getContexts({})).map((c) => c.contextType as string),
-      ),
-    )
-    .toContain("SIDE_PANEL");
 
   // Another website needs its own click
   await page.goto(site.url.replace("127.0.0.1", "localhost"));
@@ -110,39 +102,197 @@ test("keeps working on an open page after the extension is updated", async () =>
     await api["reload"]!(id);
   }, browser.id);
   const worker = await restarted;
-  // Chrome drops a click that comes before the new worker listens for it
-  await expect.poll(() => worker.evaluate(() => chrome.action.onClicked.hasListeners())).toBe(true);
+  await expect.poll(() => worker.evaluate(() => chrome.runtime.onMessage.hasListeners())).toBe(true);
   await extensions.close();
+  // The old copy goes as soon as the page is used again, not only after the next click on the icon
+  await page.bringToFront();
+  await page.mouse.move(200, 200);
+  await expect(page.locator("#webmorph-ai-shadow-host")).toHaveCount(0);
 
-  const opened = browser.context.waitForEvent("page");
-  await expect(() => browser.clickIcon(page)).toPass({ timeout: 5000 });
-  panel = await opened;
+  panel = await browser.openPanel(page);
   await panel.getByTitle("Activate Editor").click();
   await expect(panel.getByRole("button", { name: "Deactivate" })).toBeVisible();
   // One toolbar: the copy from before the update has cleaned up after itself
   await expect(page.locator("#webmorph-ai-shadow-host")).toHaveCount(1);
 });
 
-test("a panel docked in the page follows links inside the same site only", async () => {
-  await browser.worker.evaluate(async () => {
-    await chrome.storage.local.set({ brightants_panel_dock: "right" });
-    await chrome.sidePanel.setOptions({ enabled: false, path: "sidepanel.html" });
+/** Which kinds of panel are open. */
+const places = () =>
+  browser.worker.evaluate(async () =>
+    (await chrome.runtime.getContexts({})).map((c) => c.contextType as string).filter((c) => c !== "BACKGROUND"),
+  );
+
+test("the icon opens a popup, and a side panel shows only on the tab it was opened for", async () => {
+  const page = await browser.context.newPage();
+  await page.goto(site.url);
+  await browser.clickIcon(page);
+  await expect.poll(places).toEqual(["POPUP"]);
+  // Its height depends on the screen, but the panel always fills it exactly
+  const fills = `((app) => app.offsetWidth === 420 && app.offsetHeight === innerHeight && innerHeight > 500)`;
+  await expect
+    .poll(() => browser.runIn("place=popup", `${fills}(document.querySelector(".wm-app") ?? {})`))
+    .toBe(true);
+  // Chrome closes the popup when it asks for access to a provider, which would lose the key
+  await browser.runIn("place=popup", `document.querySelector('nav [aria-label="Settings"]').click()`);
+  await expect.poll(() => browser.runIn("place=popup", "document.body.innerText")).toContain("Open the side panel");
+  expect(await browser.runIn("place=popup", `document.querySelectorAll("input[type=password]").length`)).toBe(0);
+
+  await browser.moveTo("place=popup", "Right side");
+  await expect.poll(places).toEqual(["SIDE_PANEL"]);
+  const visible = () => browser.runIn("place=side", "document.visibilityState");
+  await expect.poll(visible).toBe("visible");
+  const activate = `document.querySelector('[title="Activate Editor"]')`;
+  await expect.poll(() => browser.runIn("place=side", `Boolean(${activate})`)).toBe(true);
+  await browser.runIn("place=side", `${activate}.click()`);
+  await expect(page.locator("#webmorph-ai-shadow-host")).toHaveCount(1);
+
+  // Another tab: no side panel there, and the hidden one keeps to its own page
+  const other = await browser.context.newPage();
+  await other.goto(`${site.url}other`);
+  await other.bringToFront();
+  await expect.poll(visible).toBe("hidden");
+  expect(
+    await browser.runIn("place=side", `chrome.runtime.sendMessage({ type: "GET_EDITOR_STATE" }).then((r) => r.data.url)`),
+  ).toBe(site.url);
+  // What is changed in one panel counts in the others
+  await browser.worker.evaluate(() => chrome.storage.local.set({ brightants_settings_v1: { locale: "bn" } }));
+  await expect.poll(() => browser.runIn("place=side", "document.body.innerText")).toContain("BrightAnts-এর তৈরি");
+
+  await page.bringToFront();
+  await expect.poll(visible).toBe("visible");
+});
+
+test("a window opened from the side panel comes to the front", async () => {
+  const page = await browser.context.newPage();
+  await page.goto(site.url);
+  await browser.clickIcon(page);
+  await browser.moveTo("place=popup", "Right side");
+  await expect.poll(places).toEqual(["SIDE_PANEL"]);
+  // A test browser without a screen has no real focus, so this checks what decides it: the side panel is gone first
+  await browser.worker.evaluate(() => {
+    const create = chrome.windows.create.bind(chrome.windows) as (o: chrome.windows.CreateData) => Promise<unknown>;
+    Object.assign(chrome.windows, {
+      create: async (options: chrome.windows.CreateData) => {
+        const open = await chrome.runtime.getContexts({});
+        const openBefore = open.map((c) => c.contextType as string).filter((c) => c !== "BACKGROUND");
+        Object.assign(globalThis, { openBefore });
+        return create(options);
+      },
+    });
   });
+  await browser.moveTo("place=side", "Separate window");
+  await expect.poll(places).toEqual(["TAB"]);
+  expect(await browser.worker.evaluate(() => (globalThis as { openBefore?: string[] }).openBefore)).toEqual([]);
+});
+
+test("the panel docks left and under the page, follows links inside the same site only, and moves on from there", async () => {
   const page = await browser.context.newPage();
   await page.goto(site.url);
   const dock = page.locator('html > [data-webmorph-ui="true"]');
+  const docked = (place: string) => page.frames().find((f) => f.url().includes(`place=${place}`));
+  const pick = async (from: string, label: string) => {
+    await docked(from)!.getByRole("button", { name: "Panel position" }).click();
+    await docked(from)!.getByRole("menuitemradio", { name: label }).click();
+  };
+  const margin = (side: string) => page.evaluate((s) => document.documentElement.style.getPropertyValue(`margin-${s}`), side);
+
   await browser.clickIcon(page);
+  await browser.moveTo("place=popup", "Left side");
+  await expect.poll(() => Boolean(docked("left"))).toBe(true);
+  // The docked panel itself: Chrome counts it as part of the tab
+  await expect.poll(places).toEqual(["TAB"]);
+  expect(await margin("left")).toBe("380px");
+  await docked("left")!.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(docked("left")!.getByText("To keep your key away from the website")).toBeVisible();
+
+  await pick("left", "Under the page");
+  await expect.poll(() => Boolean(docked("bottom"))).toBe(true);
   await expect(dock).toHaveCount(1);
-  const docked = () => page.frames().find((f) => f.url().includes("sidepanel.html"));
-  await expect.poll(() => Boolean(docked())).toBe(true);
-  await docked()!.getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(docked()!.getByText("To keep your key away from the website")).toBeVisible();
+  expect([await margin("left"), await margin("bottom")]).toEqual(["", "350px"]);
 
   await page.goto(`${site.url}second`);
   await expect(dock).toHaveCount(1);
+  await expect.poll(() => Boolean(docked("bottom"))).toBe(true);
+  // Only one panel for a tab: the browser's own replaces the docked one, and the other way round
+  await pick("bottom", "Right side");
+  await expect.poll(places).toEqual(["SIDE_PANEL"]);
+  await expect(dock).toHaveCount(0);
+  await browser.moveTo("place=side", "Left side");
+  await expect(dock).toHaveCount(1);
+  await expect.poll(places).toEqual(["TAB"]);
+
   await page.goto(site.url.replace("127.0.0.1", "localhost"));
   await page.waitForTimeout(500);
   await expect(dock).toHaveCount(0);
+});
+
+test("closing the panel turns the editor off, moving it does not", async () => {
+  const page = await browser.context.newPage();
+  await page.goto(site.url);
+  const editor = page.locator("#webmorph-ai-shadow-host");
+  const start = async (place: string) => {
+    const button = `document.querySelector('[title="Activate Editor"]')`;
+    await expect.poll(() => browser.runIn(place, `Boolean(${button})`)).toBe(true);
+    await browser.runIn(place, `${button}.click()`);
+    await expect(editor).toHaveCount(1);
+  };
+  // Long enough for a closing panel to have had its effect
+  const staysOn = async () => {
+    await page.waitForTimeout(700);
+    await expect(editor).toHaveCount(1);
+  };
+
+  // The popup closes by itself at the first click on the page; only its own close button means "done"
+  await browser.clickIcon(page);
+  await start("place=popup");
+  await browser.runIn("place=popup", "setTimeout(() => window.close())");
+  await expect.poll(places).toEqual([]);
+  await staysOn();
+  await browser.clickIcon(page);
+  const close = `document.querySelector('[aria-label="Close panel"]')`;
+  await expect.poll(() => browser.runIn("place=popup", `Boolean(${close})`)).toBe(true);
+  await browser.runIn("place=popup", `setTimeout(() => ${close}.click())`);
+  await expect(editor).toHaveCount(0);
+  await expect.poll(places).toEqual([]);
+
+  await browser.clickIcon(page);
+  await browser.moveTo("place=popup", "Right side");
+  await start("place=side");
+  await browser.moveTo("place=side", "Left side");
+  const docked = () => page.frames().find((f) => f.url().includes("place=left"));
+  await expect.poll(() => Boolean(docked())).toBe(true);
+  await staysOn();
+
+  // Two messages at once can add the script to a page twice; the first copy has to go on working
+  await browser.worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, windowType: "normal" });
+    await chrome.scripting.executeScript({ target: { tabId: tab!.id! }, files: ["content-scripts/content.js"] });
+  });
+  // The box around the element under the mouse goes when the mouse goes to the panel
+  const box = page.locator("#webmorph-ai-shadow-host .wm-hover");
+  await page.locator("#hero-title").hover();
+  await expect(box).toBeVisible();
+  await page.mouse.move(100, 700, { steps: 5 });
+  await expect(box).toBeHidden();
+
+  const opened = browser.context.waitForEvent("page");
+  await docked()!.getByRole("button", { name: "Panel position" }).click();
+  await docked()!.getByRole("menuitemradio", { name: "Separate window" }).click();
+  const win = await opened;
+  await expect(win.getByRole("button", { name: "Deactivate" })).toBeVisible();
+  await staysOn();
+  await win.close();
+  await expect(editor).toHaveCount(0);
+
+  // Chrome's own close button on its side panel, which the panel itself never hears about
+  await browser.clickIcon(page);
+  await browser.moveTo("place=popup", "Right side");
+  await start("place=side");
+  await browser.worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, windowType: "normal" });
+    await chrome.sidePanel.setOptions({ tabId: tab!.id!, enabled: false });
+  });
+  await expect(editor).toHaveCount(0);
 });
 
 test("settings, languages, styles and the built-in privacy pages work", async () => {
@@ -172,7 +322,7 @@ test("settings, languages, styles and the built-in privacy pages work", async ()
   await expect(policy.getByRole("heading", { name: "Chrome Web Store Limited Use" })).toBeVisible();
 
   await panel.getByRole("button", { name: "Switch Language" }).click();
-  await expect(panel.getByRole("img", { name: "টুইকো এআই" })).toBeVisible();
+  await expect(panel.getByRole("img", { name: "টুইকো" })).toBeVisible();
   await expect(panel.getByText("BrightAnts-এর তৈরি")).toBeVisible();
 });
 

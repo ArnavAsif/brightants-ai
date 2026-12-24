@@ -1,4 +1,4 @@
-# Tweako AI — Final Acceptance Criteria Verification Report (35 / 35)
+# Tweako — Final Acceptance Criteria Verification Report (35 / 35)
 
 | # | Acceptance Criterion | Implementation | Verification Evidence |
 | --- | --- | --- | --- |

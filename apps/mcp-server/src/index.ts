@@ -11,8 +11,8 @@ export interface McpToolDescriptor {
 }
 
 export const WEBMORPH_MCP_TOOLS: McpToolDescriptor[] = [
-  { name: "get_connection_status", access: "read-only", description: "Check Tweako AI local bridge and extension connection status." },
-  { name: "list_connected_tabs", access: "read-only", description: "List browser tabs currently connected to Tweako AI." },
+  { name: "get_connection_status", access: "read-only", description: "Check Tweako local bridge and extension connection status." },
+  { name: "list_connected_tabs", access: "read-only", description: "List browser tabs currently connected to Tweako." },
   { name: "get_active_website", access: "read-only", description: "Return URL and title of the active connected website." },
   { name: "get_page_context", access: "read-only", description: "Return redacted page context for the active tab." },
   { name: "get_selected_element", access: "read-only", description: "Return inspection data for the currently selected DOM element." },
@@ -23,7 +23,7 @@ export const WEBMORPH_MCP_TOOLS: McpToolDescriptor[] = [
   { name: "select_element", access: "mutation", description: "Select an element on the active webpage by selector or editorId." },
   { name: "apply_style_patch", access: "mutation", description: "Apply validated CSS style properties to a target element." },
   { name: "apply_text_patch", access: "mutation", description: "Update text content while preserving nested markup." },
-  { name: "insert_element", access: "mutation", description: "Insert a validated HTML element from the Tweako AI element library." },
+  { name: "insert_element", access: "mutation", description: "Insert a validated HTML element from the Tweako element library." },
   { name: "insert_icon", access: "mutation", description: "Insert a safe bundled SVG icon into a target element." },
   { name: "insert_section", access: "mutation", description: "Insert a responsive, design-matched section." },
   { name: "apply_responsive_patch", access: "mutation", description: "Apply breakpoint-specific responsive CSS rules." },
@@ -53,7 +53,7 @@ export function createWebMorphMcpServer(config?: Partial<BridgeClientConfig>) {
 
   const server = new McpServer({
     name: "brightants-ai",
-    version: "0.6.0",
+    version: "0.5.8",
   });
 
   const cachedPatches = new Map<string, { unifiedDiff: string; approvalToken: string; projectId: string }>();
@@ -84,7 +84,7 @@ export function createWebMorphMcpServer(config?: Partial<BridgeClientConfig>) {
       return {
         ok: false,
         status: 0,
-        error: `Tweako AI Local Bridge disconnected at ${bridgeUrl}: ${err instanceof Error ? err.message : String(err)}. Start the bridge with \`pnpm --filter @webmorph/local-bridge dev\`.`,
+        error: `Tweako Local Bridge disconnected at ${bridgeUrl}: ${err instanceof Error ? err.message : String(err)}. Start the bridge with \`pnpm --filter @webmorph/local-bridge dev\`.`,
       };
     }
   }
@@ -101,19 +101,19 @@ export function createWebMorphMcpServer(config?: Partial<BridgeClientConfig>) {
     const res = await callBridge<{ tabs: Array<Record<string, unknown>> }>("/api/relay/tabs");
     if (!res.ok) return { error: res.error ?? "Bridge unavailable" };
     const tab = res.data?.tabs?.[0];
-    if (!tab) return { error: "No Chrome tab is currently connected to Tweako AI." };
+    if (!tab) return { error: "No Chrome tab is currently connected to Tweako." };
     return { tab };
   }
 
   // 1. get_connection_status
-  server.tool("get_connection_status", "Check Tweako AI local bridge and extension connection status.", {}, async () => {
+  server.tool("get_connection_status", "Check Tweako local bridge and extension connection status.", {}, async () => {
     const health = await callBridge("/health");
     if (!health.ok) return errResult(health.error ?? "Disconnected");
     return okResult({ connected: true, bridgeUrl, health: health.data });
   });
 
   // 2. list_connected_tabs
-  server.tool("list_connected_tabs", "List browser tabs currently connected to Tweako AI.", {}, async () => {
+  server.tool("list_connected_tabs", "List browser tabs currently connected to Tweako.", {}, async () => {
     const res = await callBridge("/api/relay/tabs");
     if (!res.ok) return errResult(res.error ?? "Disconnected");
     return okResult(res.data);
@@ -246,7 +246,7 @@ export function createWebMorphMcpServer(config?: Partial<BridgeClientConfig>) {
   // 13. insert_element
   server.tool(
     "insert_element",
-    "Insert a validated HTML element from the Tweako AI element library.",
+    "Insert a validated HTML element from the Tweako element library.",
     {
       target: z.string().default("selected-element"),
       position: z.enum(["before", "after", "inside-start", "inside-end", "section-start", "section-end"]).default("after"),

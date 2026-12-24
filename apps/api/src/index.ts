@@ -51,6 +51,6 @@ if (isMain) {
   const port = Number(process.env["PORT"] ?? 8787);
   const host = process.env["HOST"] ?? "127.0.0.1";
   serve({ fetch: app.fetch, port, hostname: host }, (info) => {
-    console.log(`Tweako AI Gateway listening at http://${info.address}:${info.port}`);
+    console.log(`Tweako Gateway listening at http://${info.address}:${info.port}`);
   });
 }

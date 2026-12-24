@@ -1,10 +1,10 @@
-# Tweako AI
+# Tweako
 
 **AI-based UI experimentation.** Made by BrightAnts.
 
-**Current Version**: `0.6.0`
+**Current Version**: `0.5.8`
 
-Tweako AI is a Chrome extension for trying out design changes on any web page, in your own browser: by hand, or by describing them to an AI model you connect with your own API key. Changes can be exported as code. The real website is never changed.
+Tweako is a Chrome extension for trying out design changes on any web page, in your own browser: by hand, or by describing them to an AI model you connect with your own API key. Changes can be exported as code. The real website is never changed.
 
 The extension needs no server. To give it to others, see [docs/CHROME_WEB_STORE.md](./docs/CHROME_WEB_STORE.md) and [docs/BETA_TESTING_GUIDE.md](./docs/BETA_TESTING_GUIDE.md). For AI, see [docs/AI_PROVIDER_SETUP.md](./docs/AI_PROVIDER_SETUP.md).
 
@@ -28,15 +28,18 @@ pnpm package:extension
 Every update gets its own version. The panel shows the running version under its name, so if that number differs from the one above, run `pnpm build` and press Reload on `chrome://extensions`. The deployed API reports its version at `/health`.
 
 ```bash
-pnpm bump "What changed"          # small fix: 0.2.0 -> 0.2.1
-pnpm bump minor "New feature"     # new feature: 0.2.1 -> 0.3.0
+pnpm bump "What changed"          # every update: 0.5.6 -> 0.5.7
+pnpm bump minor "What changed"    # only when the owner asks for it: 0.5.7 -> 0.6.0
 ```
 
 This updates every version number and adds a row here and in [CHANGELOG.md](./CHANGELOG.md).
 
 | Version | Date | What changed |
 | --- | --- | --- |
-| 0.6.0 | 2026-12-23 | New interactive website: a working editor in the hero, Edit this website, playgrounds for type, color, layout and motion, and code export with the extension's own exporter; The help pages inside the extension have the new look |
+| 0.5.8 | 2026-12-24 | Closing the panel now also turns the editor off in the page, however it is closed; moving the panel keeps it on; The box around an element no longer stays behind when the mouse leaves the page, or after the extension is updated |
+| 0.5.7 | 2026-12-24 | A separate window now opens in front of the browser, also when it is opened from the side panel; Four places for the panel: right side, left side, under the page and a separate window |
+| 0.5.6 | 2026-12-24 | New name: Tweako; The toolbar icon now opens a popup; one button at its top moves the panel to the side panel or to a separate window; A side panel stays with the tab it was opened for and is hidden on every other tab; The panel can no longer be docked inside a page; use the browser's own side panel; Settings, permissions and keys changed in one panel now count in every open panel |
+| 0.5.5 | 2026-12-23 | New interactive website: a working editor in the hero, Edit this website, playgrounds for type, color, layout and motion, and code export with the extension's own exporter; The help pages inside the extension have the new look |
 | 0.5.4 | 2026-12-23 | Support address added to the support and privacy pages |
 | 0.5.3 | 2026-12-23 | Sharper extension icon, redrawn from the clear original |
 | 0.5.2 | 2026-12-23 | More room in the panel's header; Powered by BrightAnts now has its own line at the bottom of every tab |

@@ -14,7 +14,7 @@ import {
  * except in the header of a request to the provider they belong to.
  */
 const keyName = (id: ProviderId) => `ai_key_${id}`;
-const catalogName = (id: ProviderId) => `ai_models_${id}`;
+export const catalogName = (id: ProviderId) => `ai_models_${id}`;
 const CATALOG_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
 export interface Catalog {

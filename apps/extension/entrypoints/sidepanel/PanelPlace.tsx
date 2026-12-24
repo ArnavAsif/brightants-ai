@@ -1,31 +1,96 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AppWindow, PanelBottom, PanelLeft, PanelRight, PanelTop, Sidebar } from "lucide-react";
-import type { BreakpointName, PanelDock } from "@webmorph/shared-schema";
+import { AppWindow, Move, PanelBottom, PanelLeft, PanelRight } from "lucide-react";
+import type { BreakpointName } from "@webmorph/shared-schema";
 import { t, type Locale } from "@webmorph/utils";
 import { sendExtensionMessage } from "./store.js";
 
 const params = new URLSearchParams(location.search);
-/** Where this copy of the panel is running. */
-export const CURRENT_DOCK = (params.get("dock") ?? "side") as PanelDock;
-/** Device preview to start with, when the panel was moved out of the page for it. */
+/** Where this copy runs: the toolbar "popup", Chrome's "side" panel, a "window", or docked in the page ("left", "bottom"). */
+const PLACE = params.get("place");
+export const IS_POPUP = PLACE === "popup";
+export const IS_DOCKED = PLACE === "left" || PLACE === "bottom";
+/** The one tab a side panel or docked panel belongs to; the popup and the window work on the tab in front. */
+export let panelTabId = Number(params.get("tab")) || null;
+if (IS_DOCKED) void chrome.tabs.getCurrent().then((tab) => (panelTabId = tab?.id ?? null));
+/** Device preview to start with, when the panel moved to a window for it. */
 export const INITIAL_BREAKPOINT = params.get("breakpoint") as BreakpointName | null;
-export const IS_DOCKED_IN_PAGE = CURRENT_DOCK !== "side" && CURRENT_DOCK !== "window";
 
-const OPTIONS: Array<{ dock: PanelDock; Icon: typeof PanelLeft }> = [
-  { dock: "side", Icon: Sidebar },
-  { dock: "window", Icon: AppWindow },
-  { dock: "left", Icon: PanelLeft },
-  { dock: "right", Icon: PanelRight },
-  { dock: "top", Icon: PanelTop },
-  { dock: "bottom", Icon: PanelBottom },
-];
+document.documentElement.classList.toggle("wm-popup", IS_POPUP);
 
-export function closePanel(): void {
-  if (IS_DOCKED_IN_PAGE) void sendExtensionMessage({ type: "CLOSE_PANEL" });
-  else window.close();
+const closeDock = () => sendExtensionMessage({ type: "CLOSE_PANEL" });
+
+export async function closePanel(): Promise<void> {
+  if (IS_DOCKED) return void closeDock();
+  // The page cannot tell this from the popup closing by itself at the first click on the page
+  if (IS_POPUP) await sendExtensionMessage({ type: "TOGGLE_EDITOR", enabled: false });
+  window.close();
 }
 
-export function PanelDockMenu({
+async function currentTabId(): Promise<number | undefined> {
+  if (IS_DOCKED) return (await chrome.tabs.getCurrent())?.id;
+  if (panelTabId) return panelTabId;
+  const win = await chrome.windows.getLastFocused({ populate: true, windowTypes: ["normal"] });
+  return win.tabs?.find((tab) => tab.active)?.id;
+}
+
+const heldPages = new Map<number, chrome.runtime.Port>();
+/** Keeps the editor on in the current page for as long as this panel is open. A window can hold several pages. */
+export async function holdPage(): Promise<void> {
+  const tabId = IS_POPUP ? undefined : await currentTabId();
+  if (!tabId || heldPages.has(tabId)) return;
+  const port = chrome.tabs.connect(tabId, { name: "panel", frameId: 0 });
+  heldPages.set(tabId, port);
+  port.onDisconnect.addListener(() => heldPages.delete(tabId));
+}
+
+let lastMove = -Infinity;
+// Not mouseenter: Chrome also sends that when the panel changes under a mouse that is somewhere else
+document.addEventListener("mousemove", ({ timeStamp }) => {
+  if (timeStamp - lastMove < 250) return;
+  lastMove = timeStamp;
+  for (const port of heldPages.values()) port.postMessage("mouse-here");
+});
+
+/** Opens another place for the panel; the page being edited must not take this for closing. */
+async function leaveFor(open: () => Promise<void>): Promise<void> {
+  const port = heldPages.get((await currentTabId()) ?? 0);
+  port?.postMessage("moving");
+  try {
+    await open();
+  } catch (err) {
+    port?.postMessage("staying");
+    throw err;
+  }
+}
+
+/** Opens Chrome's side panel for the tab in front only, so Chrome hides it on every other tab. */
+export const openSidePanel = () => leaveFor(showSidePanel);
+async function showSidePanel(): Promise<void> {
+  const tabId = await currentTabId();
+  if (!tabId) throw new Error("No active tab found");
+  // All at once: Chrome opens the side panel only straight from a click, and may close the popup right after it
+  await Promise.all([
+    chrome.sidePanel.setOptions({ tabId, enabled: true, path: `sidepanel.html?place=side&tab=${tabId}` }),
+    chrome.sidePanel.open({ tabId }),
+    closeDock(),
+  ]);
+}
+
+const move = (message: Parameters<typeof sendExtensionMessage>[0]) =>
+  leaveFor(async () => {
+    const res = await sendExtensionMessage(message);
+    if (res.error) throw new Error(res.error.message);
+  });
+export const openPanelWindow = (breakpoint?: BreakpointName) => move({ type: "OPEN_PANEL_WINDOW", breakpoint });
+
+const PLACES = [
+  { place: "side", Icon: PanelRight, open: openSidePanel },
+  { place: "left", Icon: PanelLeft, open: () => move({ type: "SET_PANEL_DOCK", dock: "left" }) },
+  { place: "bottom", Icon: PanelBottom, open: () => move({ type: "SET_PANEL_DOCK", dock: "bottom" }) },
+  { place: "window", Icon: AppWindow, open: () => openPanelWindow() },
+] as const;
+
+export function PanelPlaceMenu({
   locale,
   onError,
 }: {
@@ -34,7 +99,7 @@ export function PanelDockMenu({
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const Current = OPTIONS.find((o) => o.dock === CURRENT_DOCK)?.Icon ?? Sidebar;
+  const Current = PLACES.find((p) => p.place === PLACE)?.Icon ?? Move;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -49,22 +114,13 @@ export function PanelDockMenu({
     };
   }, [open]);
 
-  async function moveTo(dock: PanelDock): Promise<void> {
+  async function moveTo({ place, open: openPlace }: (typeof PLACES)[number]): Promise<void> {
     setOpen(false);
-    if (dock === CURRENT_DOCK) return;
+    if (place === PLACE) return;
     try {
-      // Chrome only opens the side panel straight from a click, so this cannot go through the background script
-      if (dock === "side") {
-        void chrome.sidePanel.setOptions({ enabled: true, path: "sidepanel.html" });
-        const win = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
-        await chrome.sidePanel.open({ windowId: win.id! });
-      }
-      const res = await sendExtensionMessage({ type: "SET_PANEL_DOCK", dock });
-      if (!res.ok) {
-        if (res.error) onError(res.error);
-        return;
-      }
-      if (!IS_DOCKED_IN_PAGE) window.close();
+      await openPlace();
+      // A docked panel has been taken off the page by now
+      if (!IS_DOCKED) window.close();
     } catch (err) {
       onError({ code: "DISCONNECTED_COMPONENT", message: err instanceof Error ? err.message : String(err) });
     }
@@ -88,21 +144,21 @@ export function PanelDockMenu({
           role="menu"
           className="absolute right-0 top-full z-20 mt-2 w-52 rounded-2xl border border-(--line) bg-(--card) p-1.5 shadow-xl"
         >
-          {OPTIONS.map(({ dock, Icon }) => (
+          {PLACES.map((option) => (
             <button
-              key={dock}
+              key={option.place}
               type="button"
               role="menuitemradio"
-              aria-checked={dock === CURRENT_DOCK}
-              onClick={() => void moveTo(dock)}
+              aria-checked={option.place === PLACE}
+              onClick={() => void moveTo(option)}
               className={`flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-xs focus-visible:outline-2 focus-visible:outline-blue-500 ${
-                dock === CURRENT_DOCK
+                option.place === PLACE
                   ? "bg-blue-600/12 font-semibold text-blue-700 dark:text-blue-300"
                   : "text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
               }`}
             >
-              <Icon className="h-4 w-4" />
-              {t(locale, `panel.${dock}`)}
+              <option.Icon className="h-4 w-4" />
+              {t(locale, `panel.${option.place}`)}
             </button>
           ))}
         </div>

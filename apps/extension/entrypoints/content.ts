@@ -2,7 +2,7 @@ import {
   ExtensionMessageSchema,
   type ElementInspection,
   type ExtensionResponse,
-  type PanelDock,
+  type PageDock,
   type PatchTransaction,
 } from "@webmorph/shared-schema";
 import { ElementIdentityRegistry, isExtensionElement, resolveTargetReference } from "@webmorph/selector-engine";
@@ -170,7 +170,7 @@ export default defineContentScript({
       toolbarEl = document.createElement("div");
       toolbarEl.className = "wm-toolbar";
       toolbarEl.setAttribute("role", "toolbar");
-      toolbarEl.setAttribute("aria-label", "Tweako AI Floating Toolbar");
+      toolbarEl.setAttribute("aria-label", "Tweako Floating Toolbar");
       toolbarEl.style.margin = toolbarMargin;
       renderFloatingToolbar();
 
@@ -178,7 +178,6 @@ export default defineContentScript({
       document.documentElement.appendChild(shadowHost);
     }
 
-    type PageDock = Exclude<PanelDock, "side" | "window">;
     const DOCK_SESSION_KEY = "brightants-dock";
     let dockHost: HTMLDivElement | null = null;
     let undoDockSpace: (() => void) | null = null;
@@ -200,7 +199,7 @@ export default defineContentScript({
       }
       if (!dock) return;
 
-      const vertical = dock === "left" || dock === "right";
+      const vertical = dock === "left";
       const clampSize = (px: number) =>
         Math.round(Math.max(vertical ? 320 : 220, Math.min(px, (vertical ? innerWidth : innerHeight) * 0.7)));
 
@@ -208,14 +207,14 @@ export default defineContentScript({
       dockHost.setAttribute("data-webmorph-ui", "true");
       const root = dockHost.attachShadow({ mode: "closed" });
       const frame = document.createElement("iframe");
-      frame.src = chrome.runtime.getURL(`sidepanel.html?dock=${dock}`);
-      frame.title = "Tweako AI panel";
+      frame.src = chrome.runtime.getURL(`sidepanel.html?place=${dock}`);
+      frame.title = "Tweako panel";
       frame.allow = "microphone; clipboard-write";
       frame.style.cssText = "border:0;width:100%;height:100%;display:block;color-scheme:normal";
       const grip = document.createElement("div");
       grip.style.cssText = `position:absolute;touch-action:none;${
         vertical ? "top:0;bottom:0;width:6px;cursor:ew-resize" : "left:0;right:0;height:6px;cursor:ns-resize"
-      };${{ left: "right:-3px", right: "left:-3px", top: "bottom:-3px", bottom: "top:-3px" }[dock]}`;
+      };${vertical ? "right:-3px" : "top:-3px"}`;
       root.append(frame, grip);
 
       const html = document.documentElement;
@@ -233,9 +232,7 @@ export default defineContentScript({
           vertical ? `top:0;bottom:0;width:${size}px` : `left:0;right:0;height:${size}px`
         };${dock}:0`;
         html.style.setProperty(marginProp, `${size}px`, "important");
-        toolbarMargin = vertical
-          ? `0 0 0 ${dock === "left" ? size / 2 : -size / 2}px`
-          : `0 0 ${dock === "bottom" ? size : 0}px`;
+        toolbarMargin = vertical ? `0 0 0 ${size / 2}px` : `0 0 ${size}px`;
         if (toolbarEl) toolbarEl.style.margin = toolbarMargin;
         scheduleOverlaySync();
       };
@@ -249,8 +246,7 @@ export default defineContentScript({
       grip.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         grip.setPointerCapture(e.pointerId);
-        grip.onpointermove = (ev) =>
-          resize({ left: ev.clientX, right: innerWidth - ev.clientX, top: ev.clientY, bottom: innerHeight - ev.clientY }[dock]);
+        grip.onpointermove = (ev) => resize(vertical ? ev.clientX : innerHeight - ev.clientY);
         grip.onpointerup = () => {
           grip.onpointermove = null;
           save();
@@ -267,7 +263,7 @@ export default defineContentScript({
     function restorePageDock(): void {
       if (window !== window.top) return;
       try {
-        const saved = /^(left|right|top|bottom):(\d+)$/.exec(sessionStorage.getItem(DOCK_SESSION_KEY) ?? "");
+        const saved = /^(left|bottom):(\d+)$/.exec(sessionStorage.getItem(DOCK_SESSION_KEY) ?? "");
         if (saved) setPageDock(saved[1] as PageDock, Number(saved[2]));
       } catch {
         // storage is blocked
@@ -443,7 +439,18 @@ export default defineContentScript({
       });
     }
 
+    function clearHover(): void {
+      hoveredElement = null;
+      scheduleOverlaySync();
+    }
+
+    /** The mouse went to the toolbar or out of the page, where no more mousemove follows. */
+    function onMouseOut(e: MouseEvent): void {
+      if (!(e.relatedTarget instanceof Element) || isExtensionElement(e.relatedTarget)) clearHover();
+    }
+
     function onMouseMove(e: MouseEvent): void {
+      if (removeIfCutOff()) return;
       if (!enabled || mode !== "edit") return;
       const picked = pickDeepestElementAtPoint(document, e.clientX, e.clientY);
       if (picked && !isExtensionElement(picked)) {
@@ -572,16 +579,18 @@ export default defineContentScript({
         mountOverlayShadowDom();
         patchEngine.startReconciliation();
         document.addEventListener("mousemove", onMouseMove, true);
+        document.addEventListener("mouseout", onMouseOut, true);
         document.addEventListener("click", onClick, true);
         document.addEventListener("dblclick", onDblClick, true);
         document.addEventListener("keydown", onKeyDown, true);
         window.addEventListener("scroll", scheduleOverlaySync, true);
         window.addEventListener("resize", scheduleOverlaySync, true);
         diagnostics.recordMetric("activationMs", performance.now() - t0);
-        diagnostics.record("info", "content-script", "Tweako AI editor activated");
+        diagnostics.record("info", "content-script", "Tweako editor activated");
       } else {
         finishInlineTextEdit();
         document.removeEventListener("mousemove", onMouseMove, true);
+        document.removeEventListener("mouseout", onMouseOut, true);
         document.removeEventListener("click", onClick, true);
         document.removeEventListener("dblclick", onDblClick, true);
         document.removeEventListener("keydown", onKeyDown, true);
@@ -599,21 +608,43 @@ export default defineContentScript({
         toolbarEl = null;
         hoveredElement = null;
         patchEngine.reconciler.stop();
-        diagnostics.record("info", "content-script", "Tweako AI editor deactivated and cleaned up");
+        diagnostics.record("info", "content-script", "Tweako editor deactivated and cleaned up");
       }
       emitStateUpdate();
     }
 
-    // After an update or reload this copy is cut off from the extension; take its toolbar and listeners away
-    ctx.onInvalidated(() => {
-      if (chrome.runtime?.id) return;
+    // Every panel except the popup holds a port to its page, so the page notices however the panel is closed
+    const panels = new Set<chrome.runtime.Port>();
+    chrome.runtime.onConnect.addListener((port) => {
+      if (port.name !== "panel") return;
+      let moving = false;
+      panels.add(port);
+      port.onMessage.addListener((message) => {
+        // Chrome does not tell the page when the mouse goes into a panel docked in it
+        if (message === "mouse-here") clearHover();
+        else moving = message === "moving";
+      });
+      port.onDisconnect.addListener(() => {
+        panels.delete(port);
+        if (!moving && panels.size === 0) setEnabled(false);
+      });
+    });
+
+    /**
+     * After an update or reload this copy is cut off from the extension; take its toolbar and listeners away.
+     * Asks Chrome, not ctx.isInvalid: that is also true for a working copy, when the script was added to the page twice.
+     */
+    function removeIfCutOff(): boolean {
+      if (chrome.runtime?.id) return false;
       try {
         setPageDock(null);
         setEnabled(false);
       } catch {
         // the last step reports to the extension, which is gone
       }
-    });
+      return true;
+    }
+    ctx.onInvalidated(removeIfCutOff);
 
     chrome.runtime.onMessage.addListener((rawMessage, _sender, sendResponse) => {
       const parsed = ExtensionMessageSchema.safeParse(rawMessage);
@@ -802,15 +833,13 @@ export default defineContentScript({
             return true;
           }
 
-          case "CLOSE_PANEL": {
-            const closed = dockHost !== null;
+          case "CLOSE_PANEL":
             setPageDock(null);
-            sendResponse({ ok: true, data: { closed } });
+            sendResponse({ ok: true });
             return false;
-          }
 
           case "SET_PANEL_DOCK":
-            setPageDock(msg.dock === "side" || msg.dock === "window" ? null : msg.dock);
+            setPageDock(msg.dock);
             sendResponse({ ok: true });
             return false;
 

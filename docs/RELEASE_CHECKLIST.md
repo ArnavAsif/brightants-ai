@@ -5,7 +5,7 @@
 - [x] Version raised everywhere, changelog written
 - [x] Lint, types, 90 unit tests, 14 browser tests on the unpacked ZIP ([TEST_REPORT.md](./TEST_REPORT.md))
 - [x] ZIP scanned for keys, local addresses and ways to run text as code
-- [x] Tweako AI logo and icon
+- [x] Tweako logo and icon
 - [x] Screenshots and promo tile made from the real extension
 
 ## Before submitting (owner)

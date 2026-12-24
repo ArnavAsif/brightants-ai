@@ -53,6 +53,11 @@
     margin: 0;
     font-size: 12px;
   }
+  /* Chrome makes the toolbar popup as big as its content; 560px still fits a laptop screen at 150% scaling */
+  .wm-popup body {
+    width: 420px;
+    height: 560px;
+  }
   * {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, currentColor 20%, transparent) transparent;
@@ -201,7 +206,7 @@
   .wm-rail {
     scrollbar-width: none;
   }
-  /* One column in a narrow panel, several when docked along the top or bottom */
+  /* One column in a narrow panel, several when it is wide, as under the page */
   .wm-columns {
     columns: 280px;
     column-gap: 10px;
@@ -212,7 +217,7 @@
   }
 }
 
-/* Short docks: the rail keeps its icons and drops the captions */
+/* Short panels: the rail keeps its icons and drops the captions */
 @media (max-height: 460px) {
   .wm-railbtn {
     padding-block: 4px;

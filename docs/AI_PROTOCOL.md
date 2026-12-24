@@ -1,4 +1,4 @@
-# Tweako AI — AI Configuration & Structured Operation Protocol
+# Tweako — AI Configuration & Structured Operation Protocol
 
 ## Provider-Independent Architecture
 

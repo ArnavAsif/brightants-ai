@@ -1,10 +1,10 @@
-# Tweako AI — Architecture
+# Tweako — Architecture
 
 > **Tagline:** Edit any website. Visually. Intelligently. Instantly.
 
 ## System Overview
 
-Tweako AI operates directly on the live webpage loaded in Google Chrome without re-rendering it inside an iframe or screenshot canvas. All editing primitives are decomposed into strictly typed, independently testable packages orchestrated across five runtime applications.
+Tweako operates directly on the live webpage loaded in Google Chrome without re-rendering it inside an iframe or screenshot canvas. All editing primitives are decomposed into strictly typed, independently testable packages orchestrated across five runtime applications.
 
 ```text
 +-----------------------------------------------------------------------------+

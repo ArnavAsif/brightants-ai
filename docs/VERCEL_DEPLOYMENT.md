@@ -1,4 +1,4 @@
-# Tweako AI Backend — Production Vercel Deployment Guide
+# Tweako Backend — Production Vercel Deployment Guide
 
 > **Not needed for the extension.** Since 0.5.0 it talks straight to the AI provider with the user's own key and has no gateway setting. If your gateway is still online with a provider key in it, turn it off, or at least set `BRIGHTANTS_API_TOKEN`, because its AI cost is yours.
 
@@ -17,7 +17,7 @@ This guide deploys `apps/api` (the Hono AI Gateway) to **Vercel** for the dashbo
 3. Find your Chrome Extension ID:
    - Open `chrome://extensions`
    - Enable **Developer mode**
-   - Copy the 32-character **ID** shown under **Tweako AI** (e.g. `abcdefghijklmnopqrstuvwxyzabcdef`).
+   - Copy the 32-character **ID** shown under **Tweako** (e.g. `abcdefghijklmnopqrstuvwxyzabcdef`).
 
 ---
 
@@ -66,7 +66,7 @@ Expected response (`HTTP 200`):
 {
   "ok": true,
   "service": "brightants-ai-api",
-  "version": "0.6.0",
+  "version": "0.5.8",
   "runtime": "vercel-serverless",
   "databaseMode": "disabled",
   "cloudSyncEnabled": false,

@@ -11,7 +11,7 @@ export const ERROR_ACTION_HINTS: Record<DiagnosticsErrorCode, string> = {
   RESTRICTED_WEBSITE:
     "Chrome restricts extensions on chrome://, chrome-extension://, and Chrome Web Store pages. Open a standard http(s) website.",
   DISCONNECTED_COMPONENT:
-    "Reload the webpage or reopen the Tweako AI Side Panel to re-establish the content script connection.",
+    "Reload the webpage or reopen Tweako to re-establish the content script connection.",
   INVALID_AI_CONFIG:
     "Check the AI provider, key and model in Settings.",
   AI_RATE_LIMIT: "The configured AI provider rate-limited this request. Wait briefly or switch models.",
@@ -27,7 +27,7 @@ export const ERROR_ACTION_HINTS: Record<DiagnosticsErrorCode, string> = {
     "Multiple candidate source files matched. Choose the exact component file before generating a patch.",
   SECURITY_BLOCKED:
     "A potentially unsafe HTML, SVG, CSS, URL, or file path operation was blocked by the security engine.",
-  VALIDATION_ERROR: "Operation payload did not match the Tweako AI versioned schema.",
+  VALIDATION_ERROR: "Operation payload did not match the Tweako versioned schema.",
 };
 
 export interface DiagnosticsStateSnapshot {

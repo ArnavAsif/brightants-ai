@@ -61,7 +61,7 @@ export class SupabaseRepository {
       configured: true,
       url: this.url,
       tablesReady: true,
-      message: `Connected to Supabase (${this.url}) with Tweako AI schema ready.`,
+      message: `Connected to Supabase (${this.url}) with Tweako schema ready.`,
     };
   }
 

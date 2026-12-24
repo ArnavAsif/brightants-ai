@@ -139,10 +139,14 @@ import { AiSettings } from "./AiSettings.js";
 import { requireKey } from "./ai-connection.js";
 import {
   INITIAL_BREAKPOINT,
-  IS_DOCKED_IN_PAGE,
-  PanelDockMenu,
+  IS_DOCKED,
+  IS_POPUP,
+  PanelPlaceMenu,
   closePanel,
-} from "./PanelDockMenu.js";
+  holdPage,
+  openPanelWindow,
+  panelTabId,
+} from "./PanelPlace.js";
 
 const persistence = new PersistenceEngine();
 
@@ -306,7 +310,12 @@ export function App(): React.JSX.Element {
     }
 
     if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
-      const listener = (msg: { type?: string; event?: string; payload?: EditorRemoteState }) => {
+      const listener = (
+        msg: { type?: string; event?: string; payload?: EditorRemoteState },
+        sender: chrome.runtime.MessageSender,
+      ) => {
+        // A side panel or docked panel stays loaded behind the other tabs, whose pages are not its business
+        if (panelTabId && sender.tab && sender.tab.id !== panelTabId) return;
         if (msg?.type === "CONTENT_EVENT" && msg.event === "STATE_UPDATED" && msg.payload) {
           store.setEditorState(msg.payload);
         }
@@ -318,14 +327,20 @@ export function App(): React.JSX.Element {
         if (msg?.type === "CONTENT_EVENT" && msg.event === "TAB_ALLOWED") void refreshState();
       };
       chrome.runtime.onMessage.addListener(listener);
-      if (IS_DOCKED_IN_PAGE) return () => chrome.runtime.onMessage.removeListener(listener);
+      // Clicking the icon is what lets Tweako into a page, so a panel that was already open can go on there
+      if (IS_POPUP) {
+        chrome.runtime.sendMessage({ type: "CONTENT_EVENT", event: "TAB_ALLOWED" }).catch(() => {});
+      }
 
-      // This panel stays open while the user changes tab or page, so it has to follow
+      // A docked panel is loaded anew with its page
+      if (IS_DOCKED) return () => chrome.runtime.onMessage.removeListener(listener);
+
+      // A window stays open while the user changes tab, so it has to follow; a side panel only follows its own tab
       const follow = () => void refreshState();
-      const onUpdated = (_id: number, change: { status?: string }, tab: chrome.tabs.Tab) => {
-        if (change.status === "complete" && tab.active) follow();
+      const onUpdated = (id: number, change: { status?: string }, tab: chrome.tabs.Tab) => {
+        if (change.status === "complete" && (panelTabId ? id === panelTabId : tab.active)) follow();
       };
-      chrome.tabs.onActivated.addListener(follow);
+      if (!panelTabId) chrome.tabs.onActivated.addListener(follow);
       chrome.tabs.onUpdated.addListener(onUpdated);
       return () => {
         chrome.runtime.onMessage.removeListener(listener);
@@ -340,6 +355,7 @@ export function App(): React.JSX.Element {
     const res = await sendExtensionMessage<EditorRemoteState>({ type: "GET_EDITOR_STATE" });
     if (res.ok && res.data) {
       store.setEditorState(res.data);
+      void holdPage();
       const treeRes = await sendExtensionMessage<LayerTreeNode>({
         type: "GET_DOM_TREE",
         maxDepth: 6,
@@ -401,15 +417,11 @@ export function App(): React.JSX.Element {
 
   async function previewDevice(id: BreakpointName): Promise<void> {
     const width = VIEWPORT_PRESETS.find((p) => p.id === id)?.width ?? null;
-    if (width && IS_DOCKED_IN_PAGE) {
-      // Inside the page this panel would be squeezed to the device width too
-      const moved = await sendExtensionMessage({
-        type: "SET_PANEL_DOCK",
-        dock: "window",
-        breakpoint: id,
-      });
-      if (moved.error) store.setLastError(moved.error);
-      return;
+    // The popup would close at the first click on the page, and a docked panel would be squeezed along with it
+    if (width && (IS_POPUP || IS_DOCKED)) {
+      return openPanelWindow(id).catch((err) =>
+        store.setLastError({ code: "DISCONNECTED_COMPONENT", message: String(err) }),
+      );
     }
     if (width) previewPort.current ??= chrome.runtime.connect({ name: "device-preview" });
     const res = await sendExtensionMessage<{ issues: typeof responsiveIssues }>({
@@ -931,7 +943,7 @@ export function App(): React.JSX.Element {
       title={editor.enabled ? "Pick something to edit" : "Editor is off"}
       text={
         editor.enabled
-          ? t(locale, "props.noSelection")
+          ? t(locale, IS_POPUP ? "props.noSelectionPopup" : "props.noSelection")
           : "Press Start editing, then click any element on the page."
       }
     />
@@ -1003,11 +1015,11 @@ export function App(): React.JSX.Element {
             >
               <Eye className="h-4 w-4" />
             </button>
-            <PanelDockMenu locale={locale} onError={store.setLastError} />
+            <PanelPlaceMenu locale={locale} onError={store.setLastError} />
             <button
               type="button"
               className="wm-iconbtn hover:text-red-600! dark:hover:text-red-300!"
-              onClick={closePanel}
+              onClick={() => void closePanel()}
               title={t(locale, "panel.close")}
               aria-label={t(locale, "panel.close")}
             >
@@ -2183,7 +2195,7 @@ export function App(): React.JSX.Element {
                 </div>
                 <p className="wm-muted flex items-center gap-2">
                   <img src="/site/brightants.png" alt="" className="h-7 w-7 shrink-0" />
-                  Tweako AI is designed and built by BrightAnts.
+                  Tweako is designed and built by BrightAnts.
                 </p>
                 <WmButton size="xs" onClick={refreshDiagnostics}>
                   <Stethoscope className="h-3.5 w-3.5" /> Refresh diagnostics

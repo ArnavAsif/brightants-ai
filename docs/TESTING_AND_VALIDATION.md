@@ -1,4 +1,4 @@
-# Tweako AI — Testing, Verification & Troubleshooting
+# Tweako — Testing, Verification & Troubleshooting
 
 ## Automated Verification Commands
 

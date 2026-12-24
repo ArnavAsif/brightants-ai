@@ -9,7 +9,7 @@ pnpm turbo run build --concurrency=2
 pnpm package:extension
 ```
 
-The ZIP is `release/tweako-ai-v<version>-unlisted-beta.zip`, with `manifest.json` at its root. Packaging stops if it finds something that looks like a key, a local address, a way to run text as code, a script from the internet, source files, or access to all websites.
+The ZIP is `release/tweako-v<version>-unlisted-beta.zip`, with `manifest.json` at its root. Packaging stops if it finds something that looks like a key, a local address, a way to run text as code, a script from the internet, source files, or access to all websites.
 
 To test exactly that ZIP, unpack it and run:
 

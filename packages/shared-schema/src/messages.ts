@@ -3,9 +3,9 @@ import { AIEditPlanSchema, BreakpointNameSchema, EditOperationSchema } from "./o
 import { ElementTargetRefSchema } from "./identity.js";
 import { ContextScopeSchema } from "./ai.js";
 
-/** "side" is Chrome's own side panel, "window" a separate popup, the rest dock inside the page. */
-export const PanelDockSchema = z.enum(["side", "window", "left", "right", "top", "bottom"]);
-export type PanelDock = z.infer<typeof PanelDockSchema>;
+/** Edges of the page the panel can be docked to; Chrome's own side panel only has one side. */
+export const PageDockSchema = z.enum(["left", "bottom"]);
+export type PageDock = z.infer<typeof PageDockSchema>;
 
 export const ExtensionMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("PING") }),
@@ -43,14 +43,11 @@ export const ExtensionMessageSchema = z.discriminatedUnion("type", [
     /** Viewport width to emulate; omit to return to the real viewport. */
     customWidth: z.number().int().min(280).max(3840).optional(),
   }),
-  z.object({
-    type: z.literal("SET_PANEL_DOCK"),
-    dock: PanelDockSchema,
-    /** Opens the panel with this device preview running. */
-    breakpoint: BreakpointNameSchema.optional(),
-  }),
-  /** Removes a panel docked in the page; answers whether there was one. */
+  z.object({ type: z.literal("SET_PANEL_DOCK"), dock: PageDockSchema }),
+  /** Removes the panel docked in the page, if there is one. */
   z.object({ type: z.literal("CLOSE_PANEL") }),
+  /** Panel to background: moves the panel to a window of its own, with this device preview running. */
+  z.object({ type: z.literal("OPEN_PANEL_WINDOW"), breakpoint: BreakpointNameSchema.optional() }),
   z.object({ type: z.literal("EXTRACT_DESIGN_SYSTEM") }),
   z.object({
     type: z.literal("COLLECT_AI_CONTEXT"),

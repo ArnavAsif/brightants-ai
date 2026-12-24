@@ -10,7 +10,7 @@ For testers who got the store link, or the ZIP.
 
 - [ ] Editing text, colors, spacing and pictures on three websites you know
 - [ ] Undo, redo, before/after, device sizes, the change report, export
-- [ ] The panel in each position: side, window, docked in the page
+- [ ] The panel in each place: popup, right side, left side, under the page (these three stay with their own tab), separate window
 - [ ] Connecting your AI provider, picking a model, an edit in English and in Bangla
 - [ ] Saying No, thanks in the consent dialog: is everything else still working?
 - [ ] Closing Chrome: is the key gone (or kept, if you asked for that)?

@@ -1,10 +1,10 @@
-# Chrome Web Store listing: Tweako AI (Unlisted beta)
+# Chrome Web Store listing: Tweako (Unlisted beta)
 
 Copy these texts into the Developer Dashboard. Items in [brackets] are for the account owner to fill in.
 
 ## Store listing tab
 
-- **Name** (from the manifest): Tweako AI
+- **Name** (from the manifest): Tweako
 - **Summary** (from the manifest): AI-based UI experimentation by BrightAnts. Restyle any web page in your own browser, by hand or with your own AI key.
 - **Category**: Developer Tools
 - **Language**: English
@@ -13,7 +13,7 @@ Copy these texts into the Developer Dashboard. Items in [brackets] are for the a
 
 **Detailed description**
 
-> Tweako AI lets you try out design changes on a web page, right where you see it. This is an unlisted beta by BrightAnts.
+> Tweako lets you try out design changes on a web page, right where you see it. This is an unlisted beta by BrightAnts.
 >
 > Click an element and change how it looks. You can add new sections, see the page at phone and tablet widths, undo any step, and compare with the original. When you like the result, export it as code for your project.
 >
@@ -82,7 +82,7 @@ Nothing here was done for you. Each step needs the owner of the developer accoun
 2. Turn on 2-Step Verification for that Google account. Publishing is blocked without it.
 3. Fill in the publisher name, verify the contact email, and make the trader or non-trader declaration. A company that offers this as part of its business is normally a trader, and its name, address and phone number are then shown publicly.
 4. The website is live at https://tweako.vercel.app/. Open the privacy page once more just before submitting.
-5. Add new item, upload `release/tweako-ai-v<version>-unlisted-beta.zip`.
+5. Add new item, upload `release/tweako-v<version>-unlisted-beta.zip`.
 6. Fill in the tabs from this file.
 7. Distribution: choose **Unlisted**, not Public.
 8. Submit for review. Unlisted items get the same review as public ones; new accounts and the `debugger` permission can make it longer.

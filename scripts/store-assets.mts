@@ -1,8 +1,8 @@
 // Usage: pnpm store:assets. Takes the store pictures again, for example after a new logo or version.
-// The real panel docked in a sample page, nothing drawn in afterwards. The AI picture shows OpenRouter's real public list.
+// The real panel next to the sample page it edits, as in Chrome's side panel; nothing is drawn in afterwards. The AI picture shows OpenRouter's real public list.
 import fs from "node:fs";
 import http from "node:http";
-import type { Frame, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { launch } from "../tests/e2e/harness.js";
 const out = "store-assets";
 fs.mkdirSync(out, { recursive: true });
@@ -26,52 +26,59 @@ await b.context.route("https://openrouter.ai/api/v1/key", (r) =>
 const page = await b.context.newPage();
 await page.goto(url);
 const win = await b.openPanel(page);
-const nav = (p: Page | Frame, n: string) =>
+const nav = (p: Page, n: string) =>
   p.getByRole("navigation").getByRole("button", { name: n, exact: true }).click();
 await nav(win, "Settings");
 await win.getByLabel("Your OpenRouter API key").fill("sk-or-demo-000000000");
 await win.getByRole("button", { name: "Connect", exact: true }).click();
 await win.getByRole("radio").first().waitFor({ timeout: 20000 });
-await win.close();
-await b.worker.evaluate(async () => {
-  await chrome.storage.local.set({ brightants_panel_dock: "right" });
-});
-await b.clickIcon(page);
-await page.locator('html > [data-webmorph-ui="true"]').waitFor();
-const panelFrame = () => page.frames().find((x) => x.url().includes("sidepanel.html"));
-while (!panelFrame()) await page.waitForTimeout(100);
-const f = panelFrame()!;
-await f.getByTitle("Activate Editor").click();
-await f.getByRole("button", { name: "Deactivate" }).waitFor();
+// Side by side they are as wide as the finished picture
+const PANEL_WIDTH = 380;
+await win.setViewportSize({ width: PANEL_WIDTH, height: 800 });
+await page.setViewportSize({ width: 1280 - PANEL_WIDTH, height: 800 });
+await nav(win, "Design");
+await win.getByTitle("Activate Editor").click();
+await win.getByRole("button", { name: "Deactivate" }).waitFor();
 await page.locator("#t").click();
-await f.getByLabel("Font size").fill("60px");
-await page.keyboard.press("Enter");
+await win.getByLabel("Font size").fill("60px");
+await win.keyboard.press("Enter");
 await page.waitForTimeout(500);
-const shot = (n: string) =>
-  page.waitForTimeout(500).then(() => page.screenshot({ path: `${out}/${n}.png` }));
+const shots: { name: string; parts: string[] }[] = [];
+const shot = async (name: string) => {
+  await page.waitForTimeout(500);
+  const parts = [await page.screenshot(), await win.screenshot()];
+  shots.push({ name, parts: parts.map((png) => `data:image/png;base64,${png.toString("base64")}`) });
+};
 await shot("screenshot-1-edit-by-hand");
-await nav(f, "Add");
+await nav(win, "Add");
 await shot("screenshot-2-add-elements");
-await nav(f, "Settings");
-await f.getByRole("button", { name: "Free", exact: true }).click();
-await f.getByLabel("Search models").evaluate((e: Element) => e.scrollIntoView({ block: "start" }));
+await nav(win, "Settings");
+await win.getByRole("button", { name: "Free", exact: true }).click();
+await win.getByLabel("Search models").evaluate((e: Element) => e.scrollIntoView({ block: "start" }));
 await shot("screenshot-3-choose-your-ai-model");
-await nav(f, "AI");
-await f.getByRole("textbox").last().fill("Make this section feel calmer");
-await nav(f, "Settings");
-await f.getByRole("radio").first().click();
-await nav(f, "AI");
-await f.getByRole("textbox").last().fill("Make this section feel calmer");
-await page.keyboard.press("Enter");
-await f.getByRole("button", { name: "I agree" }).waitFor();
+await nav(win, "AI");
+await win.getByRole("textbox").last().fill("Make this section feel calmer");
+await nav(win, "Settings");
+await win.getByRole("radio").first().click();
+await nav(win, "AI");
+await win.getByRole("textbox").last().fill("Make this section feel calmer");
+await win.keyboard.press("Enter");
+await win.getByRole("button", { name: "I agree" }).waitFor();
 await shot("screenshot-4-asks-before-sending");
-await f.getByRole("button", { name: "No, thanks" }).click();
-await nav(f, "Export");
+await win.getByRole("button", { name: "No, thanks" }).click();
+await nav(win, "Export");
 await page.waitForTimeout(500);
 await shot("screenshot-5-export");
 const inline = (file: string, type: string) =>
   `data:${type};base64,${fs.readFileSync(`apps/website/public/${file}`).toString("base64")}`;
 const tile = await b.context.newPage();
+await tile.setViewportSize({ width: 1280, height: 800 });
+for (const { name, parts } of shots) {
+  await tile.setContent(
+    `<style>body{margin:0;display:flex}img+img{box-shadow:0 0 0 1px #dfe6f3}</style>${parts.map((src) => `<img src="${src}">`).join("")}`,
+  );
+  await tile.screenshot({ path: `${out}/${name}.png` });
+}
 await tile.setViewportSize({ width: 440, height: 280 });
 await tile.setContent(
   `<style>body{margin:0;width:440px;height:280px;display:grid;place-content:center;justify-items:center;gap:14px;background:#fff;font:500 18px system-ui;color:#44506b}span{display:flex;gap:7px;align-items:center;font-size:14px}</style><img width=76 src="${inline("icon.svg", "image/svg+xml")}"><img width=230 src="${inline("tweako.png", "image/png")}">AI-based UI experimentation<span><img width=18 src="${inline("brightants.png", "image/png")}">Powered by BrightAnts</span>`,

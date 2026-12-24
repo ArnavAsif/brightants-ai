@@ -1,10 +1,10 @@
-# Tweako AI: Security
+# Tweako: Security
 
 For what was found and fixed in 0.5.0, and how API keys are handled, see [docs/SECURITY_AUDIT.md](./docs/SECURITY_AUDIT.md). The privacy policy is [apps/website/public/privacy.html](./apps/website/public/privacy.html).
 
 ## Core Security Controls
 
-- **Zero Arbitrary Code Execution**: Tweako AI never invokes `eval()`, `new Function()`, `setTimeout(string)`, or remote script loading. All extension logic is bundled locally per Chrome Manifest V3 rules.
+- **Zero Arbitrary Code Execution**: Tweako never invokes `eval()`, `new Function()`, `setTimeout(string)`, or remote script loading. All extension logic is bundled locally per Chrome Manifest V3 rules.
 - **Structured AI Protocol**: AI responses are treated as untrusted data. Only Zod-validated structured editing operations pass into the security engine and patch engine.
 - **XSS & Injection Prevention**:
   - HTML insertions strip `<script>`, `<iframe>`, `<object>`, `<embed>`, `<meta>`, `<base>`, `<form action="javascript:">`, inline `on*` handlers, and dangerous URL protocols (`javascript:`, `vbscript:`, unsafe `data:`).

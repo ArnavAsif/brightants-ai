@@ -81,8 +81,8 @@ if (zipFiles.length === 0) {
 
 const releaseDir = path.resolve("release");
 fs.mkdirSync(releaseDir, { recursive: true });
-const outFile = path.join(releaseDir, `tweako-ai-v${rootPkg.version}-unlisted-beta.zip`);
+const outFile = path.join(releaseDir, `tweako-v${rootPkg.version}-unlisted-beta.zip`);
 fs.copyFileSync(zipFiles[0], outFile);
 
 const stat = fs.statSync(outFile);
-console.log(`Packaged Tweako AI v${rootPkg.version} -> ${outFile} (${stat.size} bytes)`);
+console.log(`Packaged Tweako v${rootPkg.version} -> ${outFile} (${stat.size} bytes)`);

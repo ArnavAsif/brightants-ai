@@ -2,6 +2,18 @@
 
 All notable changes to Tweako are documented in this file.
 
+## [0.5.11] - 2026-12-24
+
+- The popup is gone: the toolbar icon opens the panel on the right straight away; left, under the page and separate window are still there
+- The eye button now says what it does: see the page before your edits
+
+## [0.5.10] - 2026-12-24
+
+- Layout, border and effects in plain words: move, align, swap, size and arrange with buttons and sliders that show their effect live; the CSS values moved to Advanced
+- Font list with this page's fonts, common fonts and Google Fonts, or any name you type
+- SVG icons: change colors, line thickness and size
+- The AI tab says when no AI is connected, and how to connect one
+
 ## [0.5.9] - 2026-12-24
 
 - Two modes only: Select and Deselect; the Preview and Client modes are gone

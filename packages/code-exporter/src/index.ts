@@ -4,7 +4,7 @@ import type {
   FeedbackComment,
   PatchTransaction,
 } from "@webmorph/shared-schema";
-import { kebabToCamel } from "@webmorph/utils";
+import { googleFontUrl, kebabToCamel } from "@webmorph/utils";
 
 export type ExportFormat =
   | "html"
@@ -68,7 +68,8 @@ function collectStyleRulesFromTransactions(
 
 function generateCssFromTransactions(transactions: PatchTransaction[]): string {
   const rules = collectStyleRulesFromTransactions(transactions);
-  const blocks: string[] = [];
+  const fonts = new Set([...rules.values()].map((props) => googleFontUrl(props["font-family"] ?? "")).filter(Boolean));
+  const blocks = [...fonts].map((url) => `@import url("${url}");`);
   for (const [selector, props] of rules.entries()) {
     const decls = Object.entries(props)
       .map(([k, v]) => `  ${k}: ${v};`)

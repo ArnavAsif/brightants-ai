@@ -298,6 +298,9 @@ const KEY_COMPUTED_PROPERTIES = [
   "background-color",
   "background-image",
   "border",
+  "border-width",
+  "border-style",
+  "border-color",
   "border-radius",
   "box-shadow",
   "text-shadow",
@@ -306,6 +309,11 @@ const KEY_COMPUTED_PROPERTIES = [
   "backdrop-filter",
   "transform",
   "transform-origin",
+  "translate",
+  "float",
+  "fill",
+  "stroke",
+  "stroke-width",
   "transition",
   "animation",
 ];
@@ -350,6 +358,86 @@ function readTexts(el: Element, registry: ElementIdentityRegistry): ElementInspe
     return [{ editorId: registry.getOrAssignId(el), index: 0, text: "" }];
   }
   return texts;
+}
+
+const SHAPES = "path, circle, ellipse, rect, line, polyline, polygon, text, use";
+const MAX_SHAPES = 300;
+const MAX_PAINTS = 8;
+
+/** A straight line has no inside to fill, whatever its fill color says. */
+function isStraight(shape: Element): boolean {
+  const box = (shape as SVGGraphicsElement).getBBox?.();
+  return Boolean(box) && (box!.width === 0 || box!.height === 0);
+}
+
+function readPaints(el: Element, registry: ElementIdentityRegistry): ElementInspection["paints"] {
+  if (el.namespaceURI !== "http://www.w3.org/2000/svg") return [];
+  const win = el.ownerDocument.defaultView;
+  const shapes = el.matches(SHAPES) ? [el] : Array.from(el.querySelectorAll(SHAPES)).slice(0, MAX_SHAPES);
+  const paints = new Map<string, ElementInspection["paints"][number]>();
+  for (const shape of shapes) {
+    if (shape.closest("defs, clipPath, mask, symbol")) continue;
+    const style = win?.getComputedStyle(shape);
+    for (const prop of ["fill", "stroke"] as const) {
+      const color = style?.getPropertyValue(prop).trim() ?? "";
+      // "none", gradients and patterns are not a color to pick
+      if (!color || /^(none|url|context)/.test(color) || (prop === "fill" && isStraight(shape))) continue;
+      const paint = paints.get(color) ?? { color, uses: [] };
+      paint.uses.push({ editorId: registry.getOrAssignId(shape), prop });
+      if (prop === "stroke") paint.lineWidth ??= Number.parseFloat(style?.getPropertyValue("stroke-width") ?? "") || 1;
+      paints.set(color, paint);
+    }
+  }
+  return [...paints.values()].slice(0, MAX_PAINTS);
+}
+
+type Align = ElementInspection["layoutContext"]["alignX"];
+
+function alignOf(before: number, after: number): Align {
+  if (before + after <= 1) return "fill";
+  if (Math.abs(before - after) <= 2) return "center";
+  if (Math.abs(before) <= 1) return "start";
+  return Math.abs(after) <= 1 ? "end" : null;
+}
+
+/** Measures the element against the space it sits in. */
+function readPlace(el: Element, position: string): { alignX: Align; alignY: Align; roomWidth: number } {
+  const root = el.ownerDocument.documentElement;
+  const box = el.getBoundingClientRect();
+  const isFree = position === "absolute" || position === "fixed";
+  const holder =
+    position === "fixed" ? null : isFree ? (el as HTMLElement).offsetParent : (el.parentElement ?? null);
+  const style = holder && el.ownerDocument.defaultView?.getComputedStyle(holder);
+  const edge = (side: string) => {
+    const px = (prop: string) => Number.parseFloat(style?.getPropertyValue(prop) ?? "") || 0;
+    return px(`border-${side}-width`) + (isFree ? 0 : px(`padding-${side}`));
+  };
+  const room = holder?.getBoundingClientRect() ?? { left: 0, top: 0, right: root.clientWidth, bottom: root.clientHeight };
+  const inside = {
+    x: [room.left + edge("left"), room.right - edge("right")] as const,
+    y: [room.top + edge("top"), room.bottom - edge("bottom")] as const,
+  };
+  /** In a grid the space is the cell, or the cells, that the element is in. */
+  const spaceOf = (axis: "x" | "y", from: number, to: number): readonly [number, number] => {
+    const [name, gap] = axis === "x" ? ["columns", "column-gap"] : ["rows", "row-gap"];
+    if (isFree || !style?.display.includes("grid")) return inside[axis];
+    const tracks = style.getPropertyValue(`grid-template-${name}`).split(" ").map(Number.parseFloat);
+    if (tracks.some(Number.isNaN)) return inside[axis];
+    let at = inside[axis][0];
+    const cells: number[] = [];
+    for (const size of tracks) {
+      if (from < at + size - 1 && to > at + 1) cells.push(at, at + size);
+      at += size + (Number.parseFloat(style.getPropertyValue(gap!)) || 0);
+    }
+    return cells.length > 0 ? [cells[0]!, cells[cells.length - 1]!] : inside[axis];
+  };
+  const [left, right] = spaceOf("x", box.left, box.right);
+  const [top, bottom] = spaceOf("y", box.top, box.bottom);
+  return {
+    alignX: alignOf(box.left - left, right - box.right),
+    alignY: alignOf(box.top - top, bottom - box.bottom),
+    roomWidth: Math.max(0, right - left),
+  };
 }
 
 export function inspectElement(
@@ -404,6 +492,9 @@ export function inspectElement(
     reorderLimitation =
       "Element is position: fixed; DOM reordering will not change viewport coordinates without adjusting inset values.";
   }
+
+  const sibling = (next: Element | null) =>
+    canReorderSafely && next && !isExtensionElement(next) ? registry.getOrAssignId(next) : undefined;
 
   // Accessibility inspection
   const role = el.getAttribute("role") ?? undefined;
@@ -479,7 +570,14 @@ export function inspectElement(
       isGridChild,
       canReorderSafely,
       reorderLimitation,
+      parentIsRow:
+        isFlexChild &&
+        Boolean(el.parentElement && win?.getComputedStyle(el.parentElement).flexDirection.startsWith("row")),
+      ...readPlace(el, position),
+      previousId: sibling(el.previousElementSibling),
+      nextId: sibling(el.nextElementSibling),
     },
+    paints: readPaints(el, registry),
     accessibility: {
       role,
       ariaLabel,

@@ -29,7 +29,7 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 const over = (css: string): React.CSSProperties => ({ background: `linear-gradient(${css}, ${css}), ${CHECKERS}` });
 
 /** A text box that commits on Enter or blur, and goes back to the real value when the text makes no sense. */
-function DraftInput({
+export function DraftInput({
   value,
   label,
   className = "",
@@ -426,37 +426,55 @@ function GradientEditor({
 
 export interface FillFieldProps {
   label: string;
-  /** "text" is a plain color; "background" can also be a gradient. */
-  kind: "text" | "background";
+  /** "color" is the plain color in `prop`; "background" can also be a gradient. */
+  kind: "color" | "background";
+  prop?: string;
   styles: Record<string, string>;
   /** Changes with every edit, undo and redo. */
   revision: string;
   onCommit: (properties: Record<string, string>) => void;
+  /** Shows a color while it is being dragged. */
+  onTry?: (properties: Record<string, string>) => void;
   onEditImage?: () => void;
 }
 
 /** One color of an element as a row, which opens a picker under it. */
-export function FillField({ label, kind, styles, revision, onCommit, onEditImage }: FillFieldProps): React.JSX.Element {
+export function FillField({
+  label,
+  kind,
+  prop = "background-color",
+  styles,
+  revision,
+  onCommit,
+  onTry,
+  onEditImage,
+}: FillFieldProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const image = kind === "background" ? (styles["background-image"] ?? "none") : "none";
-  const saved = readFill(styles[kind === "text" ? "color" : "background-color"] ?? "", image);
+  const saved = readFill(styles[prop] ?? "", image);
   const [draft, setDraft] = useState<Fill | null>(null);
-  useEffect(() => setDraft(null), [revision, image, styles["background-color"], styles["color"]]);
+  useEffect(() => setDraft(null), [revision, image, styles[prop]]);
   const fill = draft ?? saved;
 
+  const toStyles = (next: Fill): Record<string, string> => {
+    if (next.kind === "gradient") return { "background-image": gradientCss(next.gradient) };
+    return {
+      [prop]: next.kind === "solid" ? toCss(next.color) : "transparent",
+      ...(image !== "none" ? { "background-image": "none" } : {}),
+    };
+  };
+  const show = (next: Fill) => {
+    setDraft(next);
+    onTry?.(toStyles(next));
+  };
   const commit = (next: Fill) => {
     setDraft(next);
-    if (kind === "text") return onCommit({ color: next.kind === "solid" ? toCss(next.color) : "transparent" });
-    if (next.kind === "gradient") return onCommit({ "background-image": gradientCss(next.gradient) });
-    onCommit({
-      "background-color": next.kind === "solid" ? toCss(next.color) : "transparent",
-      ...(image !== "none" ? { "background-image": "none" } : {}),
-    });
+    onCommit(toStyles(next));
   };
   /** Something to start from when the type changes. */
   const baseColor = (): RgbColor => {
     if (fill.kind === "solid") return fill.color;
-    if (kind === "text") return toColor(styles["color"] ?? "") ?? { ...WHITE, a: 0 };
+    if (kind === "color") return toColor(styles[prop] ?? "") ?? { ...WHITE, a: 0 };
     if (fill.kind === "gradient") return (fill.gradient.stops.find(({ color }) => color.a > 0) ?? { color: WHITE }).color;
     const under = toColor(styles["background-color"] ?? "");
     return under && under.a > 0 ? under : WHITE;
@@ -549,13 +567,13 @@ export function FillField({ label, kind, styles, revision, onCommit, onEditImage
           {fill.kind === "gradient" ? (
             <GradientEditor
               gradient={fill.gradient}
-              onChange={(gradient) => setDraft({ kind: "gradient", gradient })}
+              onChange={(gradient) => show({ kind: "gradient", gradient })}
               onCommit={(gradient) => commit({ kind: "gradient", gradient })}
             />
-          ) : fill.kind === "solid" || kind === "text" ? (
+          ) : fill.kind === "solid" || kind === "color" ? (
             <ColorArea
               color={baseColor()}
-              onChange={(color) => setDraft({ kind: "solid", color })}
+              onChange={(color) => show({ kind: "solid", color })}
               onCommit={(color) => commit({ kind: "solid", color })}
             />
           ) : (

@@ -5,25 +5,20 @@ import { t, type Locale } from "@webmorph/utils";
 import { sendExtensionMessage } from "./store.js";
 
 const params = new URLSearchParams(location.search);
-/** Where this copy runs: the toolbar "popup", Chrome's "side" panel, a "window", or docked in the page ("left", "bottom"). */
+/** Where this copy runs: Chrome's "side" panel, a "window", or docked in the page ("left", "bottom"). */
 const PLACE = params.get("place");
-export const IS_POPUP = PLACE === "popup";
 export const IS_DOCKED = PLACE === "left" || PLACE === "bottom";
-/** The one tab a side panel or docked panel belongs to; the popup and the window work on the tab in front. */
+/** The one tab a side panel or docked panel belongs to; the window works on the tab in front. */
 export let panelTabId = Number(params.get("tab")) || null;
 if (IS_DOCKED) void chrome.tabs.getCurrent().then((tab) => (panelTabId = tab?.id ?? null));
 /** Device preview to start with, when the panel moved to a window for it. */
 export const INITIAL_BREAKPOINT = params.get("breakpoint") as BreakpointName | null;
 
-document.documentElement.classList.toggle("wm-popup", IS_POPUP);
-
 const closeDock = () => sendExtensionMessage({ type: "CLOSE_PANEL" });
 
-export async function closePanel(): Promise<void> {
-  if (IS_DOCKED) return void closeDock();
-  // The page cannot tell this from the popup closing by itself at the first click on the page
-  if (IS_POPUP) await sendExtensionMessage({ type: "TOGGLE_EDITOR", enabled: false });
-  window.close();
+export function closePanel(): void {
+  if (IS_DOCKED) void closeDock();
+  else window.close();
 }
 
 async function currentTabId(): Promise<number | undefined> {
@@ -36,7 +31,7 @@ async function currentTabId(): Promise<number | undefined> {
 const heldPages = new Map<number, chrome.runtime.Port>();
 /** Keeps the editor on in the current page for as long as this panel is open. A window can hold several pages. */
 export async function holdPage(): Promise<void> {
-  const tabId = IS_POPUP ? undefined : await currentTabId();
+  const tabId = await currentTabId();
   if (!tabId || heldPages.has(tabId)) return;
   const port = chrome.tabs.connect(tabId, { name: "panel", frameId: 0 });
   heldPages.set(tabId, port);
@@ -68,7 +63,7 @@ export const openSidePanel = () => leaveFor(showSidePanel);
 async function showSidePanel(): Promise<void> {
   const tabId = await currentTabId();
   if (!tabId) throw new Error("No active tab found");
-  // All at once: Chrome opens the side panel only straight from a click, and may close the popup right after it
+  // All at once: Chrome opens the side panel only straight from a click
   await Promise.all([
     chrome.sidePanel.setOptions({ tabId, enabled: true, path: `sidepanel.html?place=side&tab=${tabId}` }),
     chrome.sidePanel.open({ tabId }),

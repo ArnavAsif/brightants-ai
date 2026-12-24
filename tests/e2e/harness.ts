@@ -36,13 +36,13 @@ export interface Browser {
   /** Presses the toolbar icon while this page is in front, which is what gives the extension access to it. */
   clickIcon: (page: Page) => Promise<void>;
   /**
-   * Runs code in the popup ("place=popup"), a side panel ("place=side") or a docked panel ("place=left"), as if the user had just clicked there.
+   * Runs code in a side panel ("place=side") or a docked panel ("place=left"), as if the user had just clicked there.
    * Playwright does not list these as pages.
    */
   runIn: (place: string, code: string) => Promise<unknown>;
   /** Picks a place such as "Right side" from the position menu of the panel that is open in `place`. */
   moveTo: (place: string, label: string) => Promise<void>;
-  /** Presses the icon, moves the panel from the popup to a window, and returns that window. */
+  /** Presses the icon, moves the panel to a window, and returns that window. */
   openPanel: (page: Page) => Promise<Page>;
   close: () => Promise<void>;
 }
@@ -146,7 +146,7 @@ export async function launch(options: { grantProviders?: boolean } = {}): Promis
     openPanel: async (page) => {
       await clickIcon(page);
       const opened = context.waitForEvent("page");
-      await moveTo("place=popup", "Separate window");
+      await moveTo("place=side", "Separate window");
       const panel = await opened;
       await expect(panel.getByRole("img", { name: "Tweako" })).toBeVisible();
       return panel;

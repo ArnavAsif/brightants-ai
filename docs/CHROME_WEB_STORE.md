@@ -38,7 +38,7 @@ Do not list framework or AI provider names in this text. The first submission (0
 
 **Permission justifications**: see [PERMISSION_JUSTIFICATIONS.md](./PERMISSION_JUSTIFICATIONS.md).
 
-**Remote code**: No, I am not using remote code. All JavaScript is in the package. AI answers are JSON data: a list of edits checked against a fixed schema and applied by code in the package. See the open point about this in [POLICY_COMPLIANCE_REPORT.md](./POLICY_COMPLIANCE_REPORT.md).
+**Remote code**: No, I am not using remote code. All JavaScript is in the package. AI answers are JSON data: a list of edits checked against a fixed schema and applied by code in the package. Picking a font from Google Fonts loads a stylesheet and a font file from Google into the page, no code. See the open point about this in [POLICY_COMPLIANCE_REPORT.md](./POLICY_COMPLIANCE_REPORT.md).
 
 **Data usage**: the form asks what is collected, which includes sending it to somebody else. Suggested ticks, to be confirmed by the account owner:
 

@@ -16,7 +16,7 @@ import { validateHtmlNesting } from "@webmorph/layout-engine";
 import { ResponsiveEngine } from "@webmorph/responsive-engine";
 import { AnimationEngine } from "@webmorph/animation-engine";
 import { HistoryEngine } from "@webmorph/history-engine";
-import { createId } from "@webmorph/utils";
+import { createId, firstFamily, googleFontUrl } from "@webmorph/utils";
 import { buildSafeIconSvg } from "./icons.js";
 import { buildElementHtml, buildSectionHtml } from "./templates.js";
 import { DynamicDomReconciler, type ConflictNotice } from "./reconciler.js";
@@ -49,6 +49,34 @@ export interface PatchEngineOptions {
  * Updates visible text inside an element while preserving nested icons, spans,
  * badges, loading indicators, and event handlers.
  */
+/** Fired on the document when a font from Google was refused by the page or could not be reached. */
+export const FONT_FAILED_EVENT = "webmorph-font-failed";
+
+/**
+ * Loads the family from Google Fonts when the page does not have it.
+ * shortcut: a page whose security policy refuses Google Fonts keeps its old look, and the panel says so; bundle the font files if that turns out to be common.
+ */
+function loadFont(doc: Document, properties: Record<string, string>): void {
+  const family = properties["font-family"] ?? "";
+  const url = googleFontUrl(family);
+  if (!url || Array.from(doc.head.querySelectorAll("link")).some((link) => link.href === url)) return;
+  const name = firstFamily(family);
+  if (doc.fonts && Array.from(doc.fonts).some((face) => firstFamily(face.family) === name)) return;
+  const link = doc.createElement("link");
+  link.rel = "stylesheet";
+  link.href = url;
+  // Google does not need to know which page this is
+  link.referrerPolicy = "no-referrer";
+  link.dataset["webmorphUi"] = "true";
+  const fail = () => {
+    link.remove();
+    doc.dispatchEvent(new CustomEvent(FONT_FAILED_EVENT, { detail: name }));
+  };
+  link.onerror = fail;
+  link.onload = () => void doc.fonts.load(`16px "${name}"`).then((faces) => faces.length > 0 || fail(), fail);
+  doc.head.append(link);
+}
+
 /** Replaces one of an element's own pieces of text, counted without the blank ones, and keeps the spaces around it. */
 function setTextPiece(el: Element, index: number, text: string): void {
   const pieces = Array.from(el.childNodes).filter((n) => n.nodeType === 3 && (n.textContent ?? "").trim());
@@ -455,6 +483,7 @@ export class PatchEngine {
       }
 
       case "setStyle": {
+        loadFont(this.doc, op.properties);
         const res = this.styleEngine.applyStyles(el, op.properties, { important: op.important });
         if (res.errors.length > 0 && Object.keys(res.applied).length === 0) {
           return { ok: false, error: res.errors.join("; ") };
@@ -867,6 +896,7 @@ export class PatchEngine {
       }
 
       case "addResponsiveRule": {
+        loadFont(this.doc, op.properties);
         const res = this.responsiveEngine.addRule(this.doc, {
           selector: fingerprint.cssSelector,
           breakpoint: op.breakpoint,

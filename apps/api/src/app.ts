@@ -248,7 +248,7 @@ export function createApiApp(options: ApiAppOptions = {}): Hono {
     c.json({
       ok: true,
       service: "brightants-ai-api",
-      version: "0.5.9",
+      version: "0.5.11",
       health: "/health",
     }),
   );
@@ -266,7 +266,7 @@ export function createApiApp(options: ApiAppOptions = {}): Hono {
     return c.json({
       ok: true,
       service: "brightants-ai-api",
-      version: "0.5.9",
+      version: "0.5.11",
       runtime: isVercel ? "vercel-serverless" : "node",
       databaseMode,
       cloudSyncEnabled: dbStatus.configured && dbStatus.tablesReady,

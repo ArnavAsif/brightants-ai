@@ -13,13 +13,20 @@
 
 ## Properties Panel
 
-Organizes real-time editing into 15 collapsible sections: Content, Layout, Dimensions, Typography, Spacing, Colors, Background, Border, Effects, Position, Transform, Responsive, Animation, Accessibility, and Advanced CSS. Every edit records original inline & computed values for clean per-property, per-element, or full-page reset.
+Edits are sorted into four tabs: Content, Style, Layout and Advanced. Every edit records original inline & computed values for clean per-property, per-element, or full-page reset.
 
 ## Component & Section Builder
 
 - **22 Elements**: Heading, Paragraph, Button, Link, Image, Icon, Badge, Divider, Spacer, Container, Flex Container, Grid Container, Card, List, Video, Input, Textarea, Select, Checkbox, Radio, Accordion, Tabs.
 - **17 Responsive Sections**: Hero, Features, Services, About, Testimonials, Pricing, FAQ, CTA, Product Showcase, Product Grid, Gallery, Team, Statistics, Newsletter, Contact, Header, Footer.
 - Sections inherit the active website's automatically extracted `DesignSystemProfile` tokens. Interactive Accordions and Tabs use bundled, CSP-safe behavior modules (zero `eval()`). Forms that require server endpoints (Newsletter, Contact) are visibly labeled as visual mockups.
+
+## Design Without CSS Words
+
+- **Style**: a font list (this page, most devices, Google Fonts, or type a name), color pickers, border line, thickness and color, shadow with intensity, blur, brightness and more. A slider shows its effect on the page while it moves.
+- **Layout**: place an element left, center or right, nudge it, swap it with its neighbour, set its size, and arrange what is inside it.
+- **Content** on an SVG: its colors, line thickness and size.
+- The plain CSS values are under **Advanced**, "All values (for developers)".
 
 ## Responsive Editing
 

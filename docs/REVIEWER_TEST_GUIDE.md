@@ -4,7 +4,7 @@ Tweako changes how a page looks in the user's own browser. It has no account, no
 
 ## Without any key
 
-1. Install, open an ordinary website such as https://en.wikipedia.org/wiki/Main_Page and click the Tweako icon. A popup opens. Press "Panel position" at its top and choose "Right side", because Chrome closes a popup at the first click on the page. (chrome:// pages and the Web Store cannot be edited.)
+1. Install, open an ordinary website such as https://en.wikipedia.org/wiki/Main_Page and click the Tweako icon. The panel opens on the right. (chrome:// pages and the Web Store cannot be edited.)
 2. Press Start editing, then click a heading on the page.
 3. In Design, Style, change Font size and press Enter. The heading changes. Use Undo and Redo at the top.
 4. Add: insert a button or a section. Layers: see the page's structure.

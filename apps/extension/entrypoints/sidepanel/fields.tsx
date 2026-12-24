@@ -11,6 +11,24 @@ const CHOICES: Record<string, string[]> = {
   position: ["static", "relative", "absolute", "fixed", "sticky"],
 };
 
+const WEIGHT_NAMES: Record<string, string> = {
+  "300": "Light",
+  "400": "Regular",
+  "500": "Medium",
+  "600": "Semi-bold",
+  "700": "Bold",
+  "800": "Extra bold",
+  "900": "Black",
+};
+
+/** Plain words for what CSS calls something else. */
+const LABELS: Record<string, string> = {
+  "font-weight": "Boldness",
+  "line-height": "Line spacing",
+  padding: "Space inside",
+  margin: "Space outside",
+};
+
 const ALIGNMENTS = [
   { value: "left", Icon: AlignLeft },
   { value: "center", Icon: AlignCenter },
@@ -23,6 +41,7 @@ const RATIO_PROPS = new Set(["opacity", "line-height"]);
 const NUMBER = /^(-?\d*\.?\d+)([a-z%]*)$/;
 
 function toLabel(prop: string): string {
+  if (LABELS[prop]) return LABELS[prop];
   const words = prop.replaceAll("-", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
@@ -145,7 +164,9 @@ export function StyleField({ prop, value, onCommit }: { prop: string; value: str
         <select className="wm-input" value={value} onChange={(e) => onCommit(prop, e.target.value)}>
           {!choices.includes(value) && <option value={value}>{value || "—"}</option>}
           {choices.map((c) => (
-            <option key={c}>{c}</option>
+            <option key={c} value={c}>
+              {(prop === "font-weight" && WEIGHT_NAMES[c]) || c}
+            </option>
           ))}
         </select>
       ) : (

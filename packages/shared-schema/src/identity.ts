@@ -151,7 +151,24 @@ export const ElementInspectionSchema = z.object({
     isGridChild: z.boolean(),
     canReorderSafely: z.boolean(),
     reorderLimitation: z.string().optional(),
+    parentIsRow: z.boolean(),
+    /** Where it sits in the space around it; "fill" when there is no room left, null when it is somewhere in between. */
+    alignX: z.enum(["start", "center", "end", "fill"]).nullable(),
+    alignY: z.enum(["start", "center", "end", "fill"]).nullable(),
+    /** Width of the space it sits in, in px. */
+    roomWidth: z.number(),
+    previousId: z.string().optional(),
+    nextId: z.string().optional(),
   }),
+  /** The colors an SVG is drawn with, each with the shapes that use it. Empty for anything else. */
+  paints: z.array(
+    z.object({
+      color: z.string(),
+      uses: z.array(z.object({ editorId: z.string(), prop: z.enum(["fill", "stroke"]) })),
+      /** Of the first line drawn in this color. */
+      lineWidth: z.number().optional(),
+    }),
+  ),
   accessibility: z.object({
     role: z.string().optional(),
     ariaLabel: z.string().optional(),

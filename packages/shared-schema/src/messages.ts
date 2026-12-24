@@ -28,6 +28,8 @@ export const ExtensionMessageSchema = z.discriminatedUnion("type", [
     source: z.enum(["manual", "ai", "mcp", "persistence"]).default("manual"),
     previewOnly: z.boolean().default(false),
   }),
+  /** Shows styles on the selected element while a slider moves, without saving them. Null takes them off. */
+  z.object({ type: z.literal("TRY_STYLES"), properties: z.record(z.string(), z.string()).nullable() }),
   z.object({ type: z.literal("APPLY_AI_PLAN"), plan: AIEditPlanSchema, prompt: z.string().optional() }),
   z.object({ type: z.literal("PREVIEW_AI_PLAN"), plan: AIEditPlanSchema }),
   z.object({ type: z.literal("REJECT_PREVIEW") }),

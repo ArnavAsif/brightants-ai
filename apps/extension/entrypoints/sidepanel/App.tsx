@@ -45,7 +45,6 @@ import {
   Moon,
   MousePointer2,
   MousePointerClick,
-  Move,
   Package,
   Palette,
   PanelBottom,
@@ -62,7 +61,6 @@ import {
   Rocket,
   RotateCcw,
   Ruler,
-  Scaling,
   SeparatorHorizontal,
   Settings,
   ShieldCheck,
@@ -83,6 +81,7 @@ import {
   TriangleAlert,
   Type,
   Undo2,
+  Unplug,
   Users,
   Video,
   WandSparkles,
@@ -129,7 +128,18 @@ import {
 } from "./store.js";
 import { Card, EmptyState, Waves, type Tone } from "./Card.js";
 import { SpacingRow, StyleGrid } from "./fields.js";
+import { SliderField } from "./controls.js";
+import {
+  ArrangeCard,
+  BorderCard,
+  EffectsCard,
+  IconCard,
+  PlaceCard,
+  SizeCard,
+  type DesignCardProps,
+} from "./DesignCards.js";
 import { FillField } from "./FillPicker.js";
+import { FontPicker } from "./FontPicker.js";
 import { ImageEditor } from "./ImageEditor.js";
 import { AiConsent, openSitePage } from "./AiConsent.js";
 import { AiSettings } from "./AiSettings.js";
@@ -137,7 +147,6 @@ import { requireKey } from "./ai-connection.js";
 import {
   INITIAL_BREAKPOINT,
   IS_DOCKED,
-  IS_POPUP,
   PanelPlaceMenu,
   closePanel,
   holdPage,
@@ -251,6 +260,32 @@ const MAX_LISTED_ISSUES = 20;
 const MEDIA_TAGS = new Set(
   "img picture source video audio iframe canvas embed object br hr svg path g circle ellipse rect line polygon polyline use".split(" "),
 );
+/** Plain CSS, for people who know what they are doing; everything else has its own control. */
+const RAW_PROPS = [
+  "display",
+  "flex-direction",
+  "justify-content",
+  "align-items",
+  "gap",
+  "overflow",
+  "width",
+  "height",
+  "min-width",
+  "max-width",
+  "min-height",
+  "max-height",
+  "position",
+  "z-index",
+  "top",
+  "left",
+  "transform",
+  "transform-origin",
+  "border",
+  "border-radius",
+  "box-shadow",
+  "filter",
+  "font-family",
+];
 const FORM_TAGS = new Set(["input", "textarea", "select", "option"]);
 
 export function App(): React.JSX.Element {
@@ -326,10 +361,6 @@ export function App(): React.JSX.Element {
         if (msg?.type === "CONTENT_EVENT" && msg.event === "TAB_ALLOWED") void refreshState();
       };
       chrome.runtime.onMessage.addListener(listener);
-      // Clicking the icon is what lets Tweako into a page, so a panel that was already open can go on there
-      if (IS_POPUP) {
-        chrome.runtime.sendMessage({ type: "CONTENT_EVENT", event: "TAB_ALLOWED" }).catch(() => {});
-      }
 
       // A docked panel is loaded anew with its page
       if (IS_DOCKED) return () => chrome.runtime.onMessage.removeListener(listener);
@@ -411,8 +442,8 @@ export function App(): React.JSX.Element {
 
   async function previewDevice(id: BreakpointName): Promise<void> {
     const width = VIEWPORT_PRESETS.find((p) => p.id === id)?.width ?? null;
-    // The popup would close at the first click on the page, and a docked panel would be squeezed along with it
-    if (width && (IS_POPUP || IS_DOCKED)) {
+    // A docked panel would be squeezed along with the page
+    if (width && IS_DOCKED) {
       return openPanelWindow(id).catch((err) =>
         store.setLastError({ code: "DISCONNECTED_COMPONENT", message: String(err) }),
       );
@@ -464,6 +495,9 @@ export function App(): React.JSX.Element {
       `Set ${summary}`,
     );
   }
+
+  const tryStyles = (properties: Record<string, string>): void =>
+    void sendExtensionMessage({ type: "TRY_STYLES", properties });
 
   const setStyleProp = (prop: string, value: string): void => void setStyles({ [prop]: value });
 
@@ -830,14 +864,20 @@ export function App(): React.JSX.Element {
 
   const sel = editor.selected;
   const isMedia = Boolean(sel && MEDIA_TAGS.has(sel.tagName));
-  // The style attribute first: while a page fades to a new color, the computed value is still on its way
-  const colors: Record<string, string> = {};
-  for (const prop of ["color", "background-color", "background-image"]) {
-    const inline = activeBreakpoint === "global" ? (sel?.inlineStyles[prop] ?? "") : "";
-    // Only the computed value says what var(--brand) or "inherit" comes to
-    const isPlain = /^(rgba?|linear-gradient|radial-gradient|url)\(|^(none|transparent)$/.test(inline) && !inline.includes("var(");
-    colors[prop] = (isPlain ? inline : sel?.computedStyles[prop]) ?? "";
-  }
+  const isDrawing = Boolean(sel && sel.paints.length > 0) || sel?.tagName === "svg";
+  const revision = `${editor.history.undoCount}/${editor.history.redoCount}`;
+  const catalog = store.catalogs[store.ai.provider];
+  const aiProblem = store.privacy.localOnlyMode
+    ? null
+    : catalog === null
+      ? "connect"
+      : catalog && !catalog.models.some((m) => m.id === store.ai.models[store.ai.provider])
+        ? "model"
+        : null;
+  const design: DesignCardProps | null = sel && { sel, revision, setStyles, tryStyles, applyOps };
+  // A paragraph with a bold word in it is not a set of boxes to arrange, but a button with an icon is
+  const isContainer =
+    sel !== null && !isMedia && sel.childCount > 0 && (sel.texts.length === 0 || /flex|grid/.test(sel.computedStyles["display"] ?? ""));
   const agreedTo = (Object.keys(store.consents) as ConsentKind[]).filter((k) => store.consents[k] === CONSENT_VERSION);
   const noSelection = (
     <EmptyState
@@ -848,11 +888,7 @@ export function App(): React.JSX.Element {
         editor.enabled
           ? t(
               locale,
-              editor.mode === "interact"
-                ? "props.selectingOff"
-                : IS_POPUP
-                  ? "props.noSelectionPopup"
-                  : "props.noSelection",
+              editor.mode === "interact" ? "props.selectingOff" : "props.noSelection",
             )
           : "Press Start editing, then click any element on the page."
       }
@@ -929,7 +965,7 @@ export function App(): React.JSX.Element {
             <button
               type="button"
               className="wm-iconbtn hover:text-red-600! dark:hover:text-red-300!"
-              onClick={() => void closePanel()}
+              onClick={closePanel}
               title={t(locale, "panel.close")}
               aria-label={t(locale, "panel.close")}
             >
@@ -1222,7 +1258,8 @@ export function App(): React.JSX.Element {
                           ))}
                         </Card>
                       )}
-                      {sel.texts.length === 0 && sel.tagName !== "img" && (
+                      {isDrawing && <IconCard {...design!} onSelect={(id) => void selectTarget(id)} />}
+                      {sel.texts.length === 0 && sel.tagName !== "img" && !isDrawing && (
                         <p className="wm-muted wm-card tone-blue px-3 py-2.5">
                           {isMedia || FORM_TAGS.has(sel.tagName)
                             ? `A <${sel.tagName}> has no text to edit here. Its look is under Style and Layout.`
@@ -1237,7 +1274,7 @@ export function App(): React.JSX.Element {
                           title={t(locale, sel.tagName === "img" ? "props.image" : "props.backgroundImage")}
                           Icon={ImageIcon}
                           tone="violet"
-                          defaultOpen={sel.texts.length === 0 || colors["background-image"]!.includes("url(")}
+                          defaultOpen={sel.texts.length === 0 || (sel.computedStyles["background-image"] ?? "").includes("url(")}
                         >
                           <ImageEditor
                             sel={sel}
@@ -1283,9 +1320,14 @@ export function App(): React.JSX.Element {
                           tone="blue"
                           defaultOpen
                         >
+                          <FontPicker
+                            key={sel.editorId}
+                            value={sel.computedStyles["font-family"] ?? ""}
+                            fonts={editor.fonts}
+                            onCommit={(css) => setStyleProp("font-family", css)}
+                          />
                           <StyleGrid
                             props={[
-                              "font-family",
                               "font-weight",
                               "font-size",
                               "line-height",
@@ -1303,13 +1345,15 @@ export function App(): React.JSX.Element {
                         tone="pink"
                         defaultOpen
                       >
-                        {(!isMedia || sel.tagName === "svg") && (
+                        {!isMedia && (
                           <FillField
                             key={`text-${sel.editorId}`}
                             label="Text color"
-                            kind="text"
-                            styles={colors}
-                            revision={`${editor.history.undoCount}/${editor.history.redoCount}`}
+                            kind="color"
+                            prop="color"
+                            styles={sel.computedStyles}
+                            revision={revision}
+                            onTry={tryStyles}
                             onCommit={setStyles}
                           />
                         )}
@@ -1317,15 +1361,17 @@ export function App(): React.JSX.Element {
                           key={`fill-${sel.editorId}`}
                           label="Background"
                           kind="background"
-                          styles={colors}
-                          revision={`${editor.history.undoCount}/${editor.history.redoCount}`}
+                          styles={sel.computedStyles}
+                          revision={revision}
+                          onTry={tryStyles}
                           onCommit={setStyles}
                           onEditImage={isMedia ? undefined : () => setDesignTab("content")}
                         />
-                        <StyleGrid
-                          props={["opacity"]}
-                          styles={sel.computedStyles}
-                          onCommit={setStyleProp}
+                        <SliderField
+                          label="Opacity"
+                          value={Math.round(Number(sel.computedStyles["opacity"] ?? 1) * 100)}
+                          onTry={(value) => tryStyles({ opacity: String(value / 100) })}
+                          onCommit={(value) => setStyles({ opacity: String(Math.min(100, value) / 100) })}
                         />
                       </Card>
                       <Card
@@ -1345,92 +1391,16 @@ export function App(): React.JSX.Element {
                           onCommit={setStyles}
                         />
                       </Card>
-                      <Card
-                        title={t(locale, "props.border")}
-                        Icon={Square}
-                        tone="violet"
-                        defaultOpen={false}
-                      >
-                        <StyleGrid
-                          props={["border", "border-radius"]}
-                          styles={sel.computedStyles}
-                          onCommit={setStyleProp}
-                        />
-                      </Card>
-                      <Card
-                        title={t(locale, "props.effects")}
-                        Icon={WandSparkles}
-                        tone="orange"
-                        defaultOpen={false}
-                      >
-                        <StyleGrid
-                          props={["box-shadow", "filter"]}
-                          styles={sel.computedStyles}
-                          onCommit={setStyleProp}
-                        />
-                      </Card>
+                      <BorderCard {...design!} />
+                      <EffectsCard {...design!} />
                     </>
                   )}
 
                   {designTab === "layout" && (
                     <>
-                      <Card
-                        title={t(locale, "props.layout")}
-                        Icon={LayoutGrid}
-                        tone="blue"
-                        defaultOpen
-                      >
-                        <StyleGrid
-                          props={[
-                            "display",
-                            "flex-direction",
-                            "justify-content",
-                            "align-items",
-                            "gap",
-                            "overflow",
-                          ]}
-                          styles={sel.computedStyles}
-                          onCommit={setStyleProp}
-                        />
-                      </Card>
-                      <Card
-                        title={t(locale, "props.dimensions")}
-                        Icon={Scaling}
-                        tone="cyan"
-                        defaultOpen
-                      >
-                        <StyleGrid
-                          props={[
-                            "width",
-                            "height",
-                            "min-width",
-                            "max-width",
-                            "min-height",
-                            "max-height",
-                          ]}
-                          styles={sel.computedStyles}
-                          onCommit={setStyleProp}
-                        />
-                      </Card>
-                      <Card
-                        title={t(locale, "props.position")}
-                        Icon={Move}
-                        tone="orange"
-                        defaultOpen={false}
-                      >
-                        <StyleGrid
-                          props={[
-                            "position",
-                            "z-index",
-                            "top",
-                            "left",
-                            "transform",
-                            "transform-origin",
-                          ]}
-                          styles={sel.computedStyles}
-                          onCommit={setStyleProp}
-                        />
-                      </Card>
+                      <PlaceCard {...design!} />
+                      <SizeCard {...design!} />
+                      {isContainer && <ArrangeCard {...design!} />}
                     </>
                   )}
 
@@ -1472,6 +1442,9 @@ export function App(): React.JSX.Element {
                             Apply
                           </WmButton>
                         </form>
+                      </Card>
+                      <Card title="All values (for developers)" Icon={Code2} tone="blue" defaultOpen={false}>
+                        <StyleGrid props={RAW_PROPS} styles={sel.computedStyles} onCommit={setStyleProp} />
                       </Card>
                       <Card
                         title={t(locale, "props.accessibility")}
@@ -1583,7 +1556,39 @@ export function App(): React.JSX.Element {
               )}
 
               <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto">
-                {store.chat.length === 0 && (
+                {aiProblem && (
+                  <Card
+                    title={aiProblem === "connect" ? "AI is not connected yet" : "Pick an AI model"}
+                    Icon={Unplug}
+                    tone="orange"
+                  >
+                    {aiProblem === "connect" ? (
+                      <>
+                        <p className="text-xs leading-relaxed">
+                          The AI cannot work until you connect it. This is how:
+                        </p>
+                        <ol className="list-decimal space-y-1.5 pl-5 text-xs leading-relaxed">
+                          <li>Press the button below and pick an AI service, such as OpenRouter or Google Gemini.</li>
+                          <li>Get your own key (a long code) on the website of that service, and copy it.</li>
+                          <li>Paste it here, press Connect, and pick a model.</li>
+                        </ol>
+                      </>
+                    ) : (
+                      <p className="text-xs leading-relaxed">
+                        {PROVIDERS[store.ai.provider].name} is connected. Choose which of its models should do the work,
+                        and you are ready.
+                      </p>
+                    )}
+                    <WmButton variant="primary" className="w-full" onClick={() => store.setActiveTab("diagnostics")}>
+                      {aiProblem === "connect" ? "Connect AI" : "Pick a model"}
+                    </WmButton>
+                    <p className="wm-muted">
+                      Until then only very simple commands work, such as “make the text red”. Everything under Design
+                      works without AI.
+                    </p>
+                  </Card>
+                )}
+                {store.chat.length === 0 && !aiProblem && (
                   <div className="space-y-4 px-1 pt-3">
                     <div className="tone-violet flex items-center gap-3">
                       <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-linear-135 from-blue-600 to-violet-600 text-white shadow-lg shadow-violet-600/25">

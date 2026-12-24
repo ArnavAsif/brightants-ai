@@ -14,7 +14,7 @@ const REPORT_IMAGE_WIDTH = 1400;
 const REPORT_MAX_PICTURED_AREAS = 12;
 
 export default defineBackground(() => {
-  // The toolbar icon opens the popup. A side panel is only ever opened for one tab, so there is none for the others.
+  // A side panel is only ever opened for one tab, so there is none for the others
   void chrome.sidePanel.setOptions({ enabled: false });
   // Only for its side effect: this worker starts with the browser, so the lines around this one always ran
   chrome.runtime.onStartup.addListener(() => {});
@@ -22,12 +22,37 @@ export default defineBackground(() => {
   void chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
   void chrome.storage.session.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
 
+  chrome.action.onClicked.addListener((tab) => void openFromIcon(tab).catch(console.error));
+
+  /** Opens the panel on the right, unless the user already has it somewhere else for this page. */
+  async function openFromIcon(tab: chrome.tabs.Tab): Promise<void> {
+    if (!tab.id) return;
+    // Before anything else: Chrome opens the side panel only straight from a click, so looking around first is too late
+    await Promise.all([
+      chrome.sidePanel.setOptions({
+        tabId: tab.id,
+        enabled: true,
+        path: `sidepanel.html?place=side&tab=${tab.id}`,
+      }),
+      chrome.sidePanel.open({ tabId: tab.id }),
+    ]);
+    const [panelWindow, docked] = await Promise.all([findPanelWindow(), readDockedTabs()]);
+    if (panelWindow || docked.includes(tab.id)) await closeSidePanel(tab);
+    if (panelWindow) await chrome.windows.update(panelWindow.windowId, { focused: true });
+    // The click is what lets Tweako into a page, so a panel that was already open can go on there
+    await chrome.runtime.sendMessage({ type: "CONTENT_EVENT", event: "TAB_ALLOWED" }).catch(() => {});
+  }
+
+  async function findPanelWindow(): Promise<chrome.runtime.ExtensionContext | undefined> {
+    const open = await chrome.runtime.getContexts({ contextTypes: ["TAB" as chrome.runtime.ContextType] });
+    return open.find((ctx) => ctx.documentUrl?.includes("place=window"));
+  }
+
   async function openPanelWindow(tab: chrome.tabs.Tab | null, breakpoint?: BreakpointName): Promise<void> {
     // First: a side panel that closes later gives the focus back to the browser, which then covers the window
     await closeSidePanel(tab);
     await closeDock(tab);
-    const open = await chrome.runtime.getContexts({ contextTypes: ["TAB" as chrome.runtime.ContextType] });
-    const existing = open.find((ctx) => ctx.documentUrl?.includes("place=window"));
+    const existing = await findPanelWindow();
     if (existing) {
       await chrome.windows.update(existing.windowId, { focused: true });
       return;

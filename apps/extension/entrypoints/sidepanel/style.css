@@ -53,11 +53,6 @@
     margin: 0;
     font-size: 12px;
   }
-  /* Chrome makes the toolbar popup as big as its content; 560px still fits a laptop screen at 150% scaling */
-  .wm-popup body {
-    width: 420px;
-    height: 560px;
-  }
   * {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, currentColor 20%, transparent) transparent;
@@ -163,6 +158,11 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%237482a0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-position: right 8px center;
     background-repeat: no-repeat;
+  }
+  .wm-option {
+    @apply wm-focus flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px]
+      text-zinc-800 hover:bg-blue-600/10 aria-pressed:font-semibold aria-pressed:text-blue-700
+      dark:text-zinc-100 dark:hover:bg-blue-400/15 dark:aria-pressed:text-blue-300;
   }
   .wm-switch {
     @apply wm-focus relative h-[18px] w-8 shrink-0 appearance-none rounded-full bg-zinc-300 transition-colors

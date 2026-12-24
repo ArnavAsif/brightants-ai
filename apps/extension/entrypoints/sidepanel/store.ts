@@ -42,6 +42,7 @@ export interface EditorRemoteState {
   title: string;
   selected: ElementInspection | null;
   multiSelectedCount: number;
+  fonts: { page: string[]; blocked: string[] };
   history: { undoCount: number; redoCount: number; transactions: PatchTransaction[] };
   hasPendingPreview: boolean;
   conflicts: Array<{ operationId: string; selector: string; reason: string }>;
@@ -157,6 +158,7 @@ const NO_EDITOR: EditorRemoteState = {
   title: "",
   selected: null,
   multiSelectedCount: 0,
+  fonts: { page: [], blocked: [] },
   history: { undoCount: 0, redoCount: 0, transactions: [] },
   hasPendingPreview: false,
   conflicts: [],

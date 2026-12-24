@@ -86,6 +86,7 @@ test("the panel shows only what fits the element, and Deselect gives the page ba
   await page.goto(site.url);
   const panel = await browser.openPanel(page);
   await panel.getByTitle("Activate Editor").click();
+  await expect(panel.getByRole("button", { name: "Deactivate" })).toBeVisible();
   const modes = panel.getByRole("group", { name: "Mode" }).getByRole("button");
   await expect(modes).toHaveText(["Select", "Deselect"]);
   const content = () => panel.getByRole("tab", { name: "Content" }).click();
@@ -117,6 +118,7 @@ test("a background can be a gradient, see-through or gone, and undo brings it ba
   await page.goto(site.url);
   const panel = await browser.openPanel(page);
   await panel.getByTitle("Activate Editor").click();
+  await expect(panel.getByRole("button", { name: "Deactivate" })).toBeVisible();
   const card = page.locator('[data-testid="product-card-1"]');
   await card.click({ position: { x: 4, y: 4 } });
   await panel.getByRole("tab", { name: "Style" }).click();
@@ -161,11 +163,143 @@ test("a background can be a gradient, see-through or gone, and undo brings it ba
   await expect.poll(() => css("background-image")).toContain("135deg");
 });
 
+test("plain controls place, size and arrange things, and a slider shows its effect before it is let go", async () => {
+  const page = await browser.context.newPage();
+  await page.goto(site.url);
+  const panel = await browser.openPanel(page);
+  await panel.getByTitle("Activate Editor").click();
+  await expect(panel.getByRole("button", { name: "Deactivate" })).toBeVisible();
+  const tab = (name: string) => panel.getByRole("tab", { name }).click();
+  const box = (selector: string) => page.locator(selector).evaluate((el) => el.getBoundingClientRect().toJSON());
+  const css = (selector: string, prop: string) =>
+    page.locator(selector).evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
+  const drag = async (name: string, to: number) => {
+    const area = (await panel.getByRole("slider", { name, exact: true }).boundingBox())!;
+    await panel.mouse.move(area.x + 8, area.y + area.height / 2);
+    await panel.mouse.down();
+    await panel.mouse.move(area.x + area.width * to, area.y + area.height / 2, { steps: 4 });
+  };
+
+  // Narrower first, then to every side of the room it has
+  await page.locator("#hero-title").click();
+  await tab("Layout");
+  const place = panel.getByRole("group", { name: "Place on the page" });
+  await expect(place.getByRole("button", { name: "Center" })).toBeDisabled();
+  await panel.getByRole("button", { name: "Half" }).click();
+  await place.getByRole("button", { name: "Right" }).click();
+  await expect(place.getByRole("button", { name: "Right" })).toHaveAttribute("aria-pressed", "true");
+  const room = await page.locator("#hero-title").evaluate((el) => {
+    const holder = el.parentElement!;
+    const style = getComputedStyle(holder);
+    const edge = holder.getBoundingClientRect();
+    return { left: edge.left + parseFloat(style.paddingLeft), right: edge.right - parseFloat(style.paddingRight) };
+  });
+  expect((await box("#hero-title")).right).toBeCloseTo(room.right, 0);
+  await place.getByRole("button", { name: "Center" }).click();
+  await expect(place.getByRole("button", { name: "Center" })).toHaveAttribute("aria-pressed", "true");
+  const middle = await box("#hero-title");
+  expect((middle.left + middle.right) / 2).toBeCloseTo((room.left + room.right) / 2, 0);
+  await panel.getByRole("button", { name: "Move right" }).click();
+  await expect.poll(async () => (await box("#hero-title")).left - middle.left).toBeCloseTo(10, 0);
+
+  // A page that fades its changes must not confuse the numbers in the panel
+  const card = '[data-testid="product-card-1"]';
+  await page.locator(card).evaluate((el) => (el.style.transition = "all 1s"));
+  await page.locator(card).click({ position: { x: 4, y: 4 } });
+  await tab("Style");
+  const undo = panel.getByRole("button", { name: "Undo" });
+  await drag("Rounded corners", 0.6);
+  await expect.poll(async () => parseFloat(await css(card, "border-radius"))).toBeGreaterThan(40);
+  expect(await page.locator(card).evaluate((el) => el.style.borderRadius)).toBe("");
+  await panel.mouse.up();
+  await expect.poll(() => page.locator(card).evaluate((el) => parseFloat(el.style.borderRadius))).toBeGreaterThan(40);
+  await expect(page.locator("[data-webmorph-trial]")).toHaveCount(0);
+  await undo.click();
+  await expect.poll(() => css(card, "border-radius")).toBe("10px");
+
+  await panel.getByRole("group", { name: "Shadow" }).getByRole("button", { name: "Glow" }).click();
+  await panel.getByLabel("Shadow intensity value").fill("80");
+  await panel.keyboard.press("Enter");
+  await expect.poll(() => css(card, "box-shadow")).toBe("rgba(37, 99, 235, 0.6) 0px 0px 48px 0px");
+  await panel.getByRole("group", { name: "Border line" }).getByRole("button", { name: "Dashed" }).click();
+  await panel.getByLabel("Border color hex").fill("ff0000");
+  await panel.keyboard.press("Enter");
+  await expect.poll(() => css(card, "border")).toBe("1px dashed rgb(255, 0, 0)");
+
+  await tab("Layout");
+  const before = await box(card);
+  await panel.getByRole("button", { name: "Later" }).click();
+  await expect.poll(async () => (await box(card)).left).toBeGreaterThan(before.left + 100);
+  await panel.getByRole("group", { name: "Arrange" }).getByRole("button", { name: "Side by side" }).click();
+  await expect.poll(async () => (await box(`${card} h3`)).top - (await box(`${card} p`)).top).toBeLessThan(5);
+});
+
+test("an icon has its own colors, and a font can be picked from a list or typed", async () => {
+  const page = await browser.context.newPage();
+  const asked: Array<{ url: string; referer?: string }> = [];
+  let allowed = true;
+  await browser.context.route("https://fonts.googleapis.com/**", (route) => {
+    asked.push({ url: route.request().url(), referer: route.request().headers()["referer"] });
+    return allowed
+      ? route.fulfill({
+          contentType: "text/css",
+          body: `@font-face{font-family:Poppins;src:url(https://fonts.gstatic.com/a.woff2)}`,
+        })
+      : route.abort();
+  });
+  await browser.context.route("https://fonts.gstatic.com/**", (route) =>
+    route.fulfill({ path: "apps/website/public/fonts/anybody.woff2", headers: { "access-control-allow-origin": "*" } }),
+  );
+  await page.goto(site.url);
+  const panel = await browser.openPanel(page);
+  await panel.getByTitle("Activate Editor").click();
+  await expect(panel.getByRole("button", { name: "Deactivate" })).toBeVisible();
+
+  const icon = (await page.locator("#hero-cta svg").boundingBox())!;
+  await page.mouse.click(icon.x + icon.width / 2, icon.y + icon.height / 2);
+  await panel.getByRole("tab", { name: "Content" }).click();
+  await panel.getByLabel("Color hex").fill("ffcc00");
+  await panel.keyboard.press("Enter");
+  const path = page.locator("#hero-cta path");
+  await expect.poll(() => path.evaluate((el) => getComputedStyle(el).stroke)).toBe("rgb(255, 204, 0)");
+
+  await page.locator("#hero-title").click();
+  await panel.getByRole("tab", { name: "Style" }).click();
+  const font = panel.getByRole("group", { name: "Font" });
+  const family = () => page.locator("#hero-title").evaluate((el) => getComputedStyle(el).fontFamily);
+  await font.getByRole("button").first().click();
+  expect(asked).toEqual([]);
+  await font.getByLabel("Search or type a font name").fill("popp");
+  await font.getByRole("button", { name: "Poppins" }).click();
+  await expect.poll(family).toBe("Poppins, sans-serif");
+  await expect.poll(() => page.evaluate(() => document.fonts.check("16px Poppins"))).toBe(true);
+  expect(asked).toHaveLength(1);
+  expect(asked[0]!.referer).toBeUndefined();
+
+  allowed = false;
+  await font.getByRole("button").first().click();
+  await font.getByLabel("Search or type a font name").fill("lora");
+  await panel.keyboard.press("Enter");
+  await expect(font.getByRole("alert")).toContainText("Lora could not be loaded");
+
+  await font.getByRole("button").first().click();
+  await font.getByLabel("Search or type a font name").fill("My Brand Font");
+  await panel.keyboard.press("Enter");
+  await expect.poll(family).toBe('"My Brand Font", sans-serif');
+  expect(asked).toHaveLength(2);
+
+  await panel.getByRole("navigation").getByRole("button", { name: "AI", exact: true }).click();
+  await expect(panel.getByRole("heading", { name: "AI is not connected yet" })).toBeVisible();
+  await panel.getByRole("button", { name: "Connect AI" }).click();
+  await expect(panel.getByLabel("AI provider")).toBeVisible();
+});
+
 test("keeps working on an open page after the extension is updated", async () => {
   const page = await browser.context.newPage();
   await page.goto(site.url);
   let panel = await browser.openPanel(page);
   await panel.getByTitle("Activate Editor").click();
+  await expect(panel.getByRole("button", { name: "Deactivate" })).toBeVisible();
   await expect(page.locator("#webmorph-ai-shadow-host")).toHaveCount(1);
 
   const restarted = browser.context.waitForEvent("serviceworker");
@@ -202,28 +336,22 @@ const places = () =>
     (await chrome.runtime.getContexts({})).map((c) => c.contextType as string).filter((c) => c !== "BACKGROUND"),
   );
 
-test("the icon opens a popup, and a side panel shows only on the tab it was opened for", async () => {
+test("the icon opens the panel on the right, only on that tab, and leaves it alone when it is already open", async () => {
   const page = await browser.context.newPage();
   await page.goto(site.url);
   await browser.clickIcon(page);
-  await expect.poll(places).toEqual(["POPUP"]);
-  // Its height depends on the screen, but the panel always fills it exactly
-  const fills = `((app) => app.offsetWidth === 420 && app.offsetHeight === innerHeight && innerHeight > 500)`;
-  await expect
-    .poll(() => browser.runIn("place=popup", `${fills}(document.querySelector(".wm-app") ?? {})`))
-    .toBe(true);
-  // Chrome closes the popup when it asks for access to a provider, which would lose the key
-  await browser.runIn("place=popup", `document.querySelector('nav [aria-label="Settings"]').click()`);
-  await expect.poll(() => browser.runIn("place=popup", "document.body.innerText")).toContain("Open the side panel");
-  expect(await browser.runIn("place=popup", `document.querySelectorAll("input[type=password]").length`)).toBe(0);
-
-  await browser.moveTo("place=popup", "Right side");
   await expect.poll(places).toEqual(["SIDE_PANEL"]);
   const visible = () => browser.runIn("place=side", "document.visibilityState");
   await expect.poll(visible).toBe("visible");
   const activate = `document.querySelector('[title="Activate Editor"]')`;
   await expect.poll(() => browser.runIn("place=side", `Boolean(${activate})`)).toBe(true);
   await browser.runIn("place=side", `${activate}.click()`);
+  await expect(page.locator("#webmorph-ai-shadow-host")).toHaveCount(1);
+
+  await browser.runIn("place=side", "window.sameCopy = true");
+  await browser.clickIcon(page);
+  await page.waitForTimeout(500);
+  expect(await browser.runIn("place=side", "window.sameCopy")).toBe(true);
   await expect(page.locator("#webmorph-ai-shadow-host")).toHaveCount(1);
 
   // Another tab: no side panel there, and the hidden one keeps to its own page
@@ -246,7 +374,6 @@ test("a window opened from the side panel comes to the front", async () => {
   const page = await browser.context.newPage();
   await page.goto(site.url);
   await browser.clickIcon(page);
-  await browser.moveTo("place=popup", "Right side");
   await expect.poll(places).toEqual(["SIDE_PANEL"]);
   // A test browser without a screen has no real focus, so this checks what decides it: the side panel is gone first
   await browser.worker.evaluate(() => {
@@ -277,7 +404,7 @@ test("the panel docks left and under the page, follows links inside the same sit
   const margin = (side: string) => page.evaluate((s) => document.documentElement.style.getPropertyValue(`margin-${s}`), side);
 
   await browser.clickIcon(page);
-  await browser.moveTo("place=popup", "Left side");
+  await browser.moveTo("place=side", "Left side");
   await expect.poll(() => Boolean(docked("left"))).toBe(true);
   // The docked panel itself: Chrome counts it as part of the tab
   await expect.poll(places).toEqual(["TAB"]);
@@ -322,26 +449,23 @@ test("closing the panel turns the editor off, moving it does not", async () => {
     await expect(editor).toHaveCount(1);
   };
 
-  // The popup closes by itself at the first click on the page; only its own close button means "done"
-  await browser.clickIcon(page);
-  await start("place=popup");
-  await browser.runIn("place=popup", "setTimeout(() => window.close())");
-  await expect.poll(places).toEqual([]);
-  await staysOn();
-  await browser.clickIcon(page);
   const close = `document.querySelector('[aria-label="Close panel"]')`;
-  await expect.poll(() => browser.runIn("place=popup", `Boolean(${close})`)).toBe(true);
-  await browser.runIn("place=popup", `setTimeout(() => ${close}.click())`);
+  await browser.clickIcon(page);
+  await start("place=side");
+  await browser.runIn("place=side", `setTimeout(() => ${close}.click())`);
   await expect(editor).toHaveCount(0);
   await expect.poll(places).toEqual([]);
 
   await browser.clickIcon(page);
-  await browser.moveTo("place=popup", "Right side");
   await start("place=side");
   await browser.moveTo("place=side", "Left side");
   const docked = () => page.frames().find((f) => f.url().includes("place=left"));
   await expect.poll(() => Boolean(docked())).toBe(true);
   await staysOn();
+  // The icon does not open a second panel next to one the user put elsewhere
+  await browser.clickIcon(page);
+  await staysOn();
+  await expect.poll(places).toEqual(["TAB"]);
 
   // Two messages at once can add the script to a page twice; the first copy has to go on working
   await browser.worker.evaluate(async () => {
@@ -361,12 +485,14 @@ test("closing the panel turns the editor off, moving it does not", async () => {
   const win = await opened;
   await expect(win.getByRole("button", { name: "Deactivate" })).toBeVisible();
   await staysOn();
+  await browser.clickIcon(page);
+  await staysOn();
+  await expect.poll(places).toEqual(["TAB"]);
   await win.close();
   await expect(editor).toHaveCount(0);
 
   // Chrome's own close button on its side panel, which the panel itself never hears about
   await browser.clickIcon(page);
-  await browser.moveTo("place=popup", "Right side");
   await start("place=side");
   await browser.worker.evaluate(async () => {
     const [tab] = await chrome.tabs.query({ active: true, windowType: "normal" });

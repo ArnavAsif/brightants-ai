@@ -15,7 +15,9 @@ import {
   pickDeepestElementAtPoint,
 } from "@webmorph/dom-engine";
 import { computeResizeStyles } from "@webmorph/layout-engine";
-import { PatchEngine } from "@webmorph/patch-engine";
+import { FONT_FAILED_EVENT, PatchEngine } from "@webmorph/patch-engine";
+import { validateCssDeclaration } from "@webmorph/security-engine";
+import { firstFamily } from "@webmorph/utils";
 import { DesignSystemEngine } from "@webmorph/design-system-engine";
 import { ContextEngine } from "@webmorph/context-engine";
 import { exportChanges, type ExportFormat } from "@webmorph/code-exporter";
@@ -89,7 +91,48 @@ export default defineContentScript({
       }
     }
 
+    const blockedFonts = new Set<string>();
+    document.addEventListener(FONT_FAILED_EVENT, (e) => {
+      blockedFonts.add(String((e as CustomEvent).detail));
+      emitStateUpdate();
+    });
+
+    /** Families the page itself brings along; made-up stand-ins such as "Figtree Fallback" left out. */
+    function getPageFonts(): string[] {
+      const names = new Set(Array.from(document.fonts, (face) => firstFamily(face.family)));
+      return [...names].filter((name) => !/fallback/i.test(name)).slice(0, 40);
+    }
+
+    /** What a slider is showing before it is let go. A stylesheet, so the element's own styles stay as they are. */
+    let trialSheet: HTMLStyleElement | null = null;
+    let trialElement: Element | null = null;
+
+    function endTrial(): void {
+      trialSheet?.remove();
+      trialElement?.removeAttribute("data-webmorph-trial");
+      trialSheet = trialElement = null;
+    }
+
+    function tryStyles(properties: Record<string, string> | null): void {
+      const entries = Object.entries(properties ?? {}).filter(([prop, value]) => validateCssDeclaration(prop, value).valid);
+      if (!selectedElement || entries.length === 0) return endTrial();
+      if (trialElement !== selectedElement) endTrial();
+      trialElement = selectedElement;
+      trialElement.setAttribute("data-webmorph-trial", "");
+      if (!trialSheet) {
+        trialSheet = document.createElement("style");
+        trialSheet.setAttribute("data-webmorph-ui", "true");
+        document.head.append(trialSheet);
+      }
+      const rules = entries.map(([prop, value]) => `${prop}: ${value} !important`).join("; ");
+      trialSheet.textContent = `[data-webmorph-trial] { ${rules}; transition: none !important }`;
+    }
+
     function getEditorStatePayload() {
+      // A page that fades its changes would otherwise report the value from before the edit
+      for (const animation of selectedElement?.getAnimations({ subtree: true }) ?? []) {
+        if (animation instanceof CSSTransition) animation.finish();
+      }
       const inspection: ElementInspection | null =
         selectedElement && selectedElement.isConnected
           ? inspectElement(selectedElement, registry, customLabels)
@@ -101,6 +144,7 @@ export default defineContentScript({
         title: document.title,
         selected: inspection,
         multiSelectedCount: multiSelectedElements.length,
+        fonts: { page: getPageFonts(), blocked: [...blockedFonts] },
         history: patchEngine.history.getStateSummary(),
         hasPendingPreview: patchEngine.hasPendingPreview(),
         responsiveRules: patchEngine.responsiveEngine.getRules(),
@@ -580,6 +624,7 @@ export default defineContentScript({
     function setEnabled(next: boolean): void {
       if (next === enabled) return;
       const t0 = performance.now();
+      endTrial();
       enabled = next;
       if (enabled) {
         mountOverlayShadowDom();
@@ -619,7 +664,7 @@ export default defineContentScript({
       emitStateUpdate();
     }
 
-    // Every panel except the popup holds a port to its page, so the page notices however the panel is closed
+    // Every panel holds a port to its page, so the page notices however the panel is closed
     const panels = new Set<chrome.runtime.Port>();
     chrome.runtime.onConnect.addListener((port) => {
       if (port.name !== "panel") return;
@@ -663,8 +708,15 @@ export default defineContentScript({
       }
 
       const msg = parsed.data;
+      if (msg.type !== "TRY_STYLES") endTrial();
       try {
         switch (msg.type) {
+          case "TRY_STYLES":
+            tryStyles(enabled ? msg.properties : null);
+            scheduleOverlaySync();
+            sendResponse({ ok: true });
+            return false;
+
           case "PING":
             sendResponse({ ok: true, data: { alive: true, enabled, url: document.location.href } });
             return false;
